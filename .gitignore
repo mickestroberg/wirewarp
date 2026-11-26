@@ -1,0 +1,20 @@
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
+
+# Local tooling
+node_modules/
+.claude/settings.local.json
+*.log
+
+# Music work files (only the finished .mp3 files are published)
+*.wav
+*.flac
+*.aiff
