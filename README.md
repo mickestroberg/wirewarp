@@ -56,7 +56,7 @@ In the game: after a Daily run that makes today's top 10, the crash screen asks 
 (letters/digits, remembered on the device). The start screen shows today's top 3.
 **Ghost:** every Daily run records its flight (10 samples/s per level: position, attitude, score). When a run takes
 first place, that recording is posted with the score and saved as `api/data/ghost-DAY.json`. Later Daily runs show
-it as a glowing purple wire plane with the leader's initials and a trail, plus `GHOST ABC · YOU +/-N` in the HUD
+it as a red wire plane with a translucent hull with the leader's initials and a trail, plus `GHOST ABC · YOU +/-N` in the HUD
 (toggle on the start screen). Code: `recStep()` / `ghostStep()` in `index.html`, `clean_ghost()` in `scores.php`.
 
 Limits in `scores.php`: top 10 shown, 50 kept per day, at most 60 posts per visitor and day,
