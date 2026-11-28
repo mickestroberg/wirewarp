@@ -34,6 +34,10 @@ canvas#c.mirror{transform:scaleX(-1)}
 #chaseTxt{color:var(--hot);font-size:20px;display:none}
 .pc{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);text-align:center;pointer-events:none;color:var(--warp);text-shadow:0 0 10px rgba(200,160,255,.9);display:none}
 .pc.on{display:block}
+.rear{position:fixed;left:50%;top:10px;transform:translateX(-50%);pointer-events:none;display:none;border:1px solid var(--hot);box-shadow:0 0 14px rgba(255,60,40,.55),inset 0 0 10px rgba(255,60,40,.3)}
+.rear.on{display:block}
+.rear span{position:absolute;left:6px;top:2px;font-size:14px;color:var(--hot);letter-spacing:.15em;text-shadow:0 0 6px rgba(255,60,40,.9)}
+@media(min-width:601px){body.rearOn .pc{top:calc(var(--rearH,0px) + 22px)}}
 .pc svg{width:40px;height:40px;display:block;margin:0 auto;transition:transform .1s linear}
 .pc span{font-size:17px;white-space:nowrap}
 .cross{position:fixed;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;pointer-events:none;opacity:.8;stroke:var(--ink)}
@@ -119,6 +123,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 <div class="hud tr"><span>ALTITUDE</span><b id="alt">040</b><span>LEVEL <i id="lvl">1</i> · HDG <i id="hdg">000</i>°</span></div>
 <div class="hud br"><span id="chaseTxt">CHASER 0 m</span><span>MULTIPLIER</span><b id="mult">×1.0</b></div>
 <div class="hud bl"><span id="hint">FLY LOW + TURN = MORE POINTS</span></div>
+<div class="rear" id="rear"><span>REAR</span></div>
 <div class="pc" id="pc"><svg viewBox="0 0 40 40" id="arrow"><path d="M20 4 L32 30 L20 23 L8 30 Z" fill="none" stroke="currentColor" stroke-width="2"/></svg><span id="pcTxt">WORMHOLE</span></div>
 <button class="fs" id="fsBtn" hidden>Fullscreen</button>
 <div class="ctl"><button id="snd" aria-label="Sound on or off">SOUND ON</button><button id="pauseBtn" aria-label="Pause" hidden>❚❚ PAUSE</button></div>
@@ -956,6 +961,60 @@ function ghostPin(){
   $('gpinArrow').style.transform='rotate('+(Math.atan2(dx,dy)*180/Math.PI)+'deg)';
   $('gpinTxt').textContent=ghostRun.i+' '+Math.round(Math.hypot(ghost.position.x-st.x,ghost.position.z-st.z))+' m';
   el.classList.add('on');
+}
+
+/* ---------- the hunter (level 6+): a crimson ship that flies your exact route, st.chase.d metres behind ----------
+   Your path is kept as breadcrumbs every 2 m; the hunter sits at the point d metres back along it,
+   so it follows you through the same turns and holes. A rear-view mirror shows it while it hunts you. */
+const HUNT_STEP=2,HUNT_MAX=140,huntPath=[]; // newest first
+const hunterM=glowLines(16,{width:5,ref:60,core:1.6});
+{const E=[[0,1],[1,2],[2,3],[3,0],[2,4],[4,5],[1,3],[0,6],[1,6],[3,6]],c=[1,0.12,0.08];
+ E.forEach(([a,b],i)=>hunterM.seg(i,...JET_P[a],...JET_P[b],...c));
+ // forward claws from the wing tips
+ hunterM.seg(10,-2.6,0,1.1,-1.7,0,-1.9,...c);hunterM.seg(11,2.6,0,1.1,1.7,0,-1.9,...c);
+ hunterM.seg(12,-1.7,0,-1.9,-1.1,0,-0.6,...c);hunterM.seg(13,1.7,0,-1.9,1.1,0,-0.6,...c);hunterM.commit()}
+const hunterBody=jetBody(true),hunterFlame=jetFlame();
+hunterBody.material.color.setRGB(0.35,0.02,0.02);hunterFlame.material.color.setRGB(1,0.15,0.05);
+const hunter=new THREE.Group();hunter.rotation.order='YXZ';hunter.add(hunterBody,hunterM,hunterFlame);hunter.scale.setScalar(1.8);
+hunter.visible=false;scene.add(hunter);
+const rearCam=new THREE.PerspectiveCamera(62,3,0.5,600);rearCam.rotation.order='YXZ';
+let rearRect=null;
+function huntStep(){
+  // breadcrumbs are kept on chaser levels from the start of the flight (so the path is long enough when
+  // the hunt begins) and dropped whenever you are not flying: crash, warp, menu, next level
+  if(st.mode!=='fly'||!st.cfg.chaser){huntPath.length=0;hunter.visible=false;return}
+  const last=huntPath[0];
+  if(!last||Math.hypot(st.x-last.x,st.y-last.y,st.z-last.z)>=HUNT_STEP){
+    huntPath.unshift({x:st.x,y:st.y,z:st.z,yaw:st.yaw,pitch:st.pitch,roll:st.roll});if(huntPath.length>HUNT_MAX)huntPath.pop();
+  }
+  if(!st.chase){hunter.visible=false;return}
+  // walk back along the path d metres from where you are now
+  let left=Math.max(0,st.chase.d),ax=st.x,ay=st.y,az=st.z,pose=huntPath[0],px=ax,py=ay,pz=az;
+  for(const p of huntPath){
+    const seg=Math.hypot(p.x-ax,p.y-ay,p.z-az);
+    if(seg>=left&&seg>0){const u=left/seg;px=ax+(p.x-ax)*u;py=ay+(p.y-ay)*u;pz=az+(p.z-az)*u;pose=p;left=0;break}
+    left-=seg;ax=px=p.x;ay=py=p.y;az=pz=p.z;pose=p;
+  }
+  hunter.position.set(px,py,pz);hunter.rotation.set(pose.pitch,pose.yaw,pose.roll);
+  const close=Math.max(0,Math.min(1,(60-st.chase.d)/55));
+  hunterM.op=0.75+0.25*Math.sin(T*(6+18*close));
+  hunterFlame.material.opacity=0.6+0.4*Math.random();hunterFlame.scale.setScalar(2.4+1.4*Math.random()+1.5*close);
+  hunter.visible=true;
+}
+function renderRear(){
+  const on=hunter.visible,el=$('rear');
+  el.classList.toggle('on',on);document.body.classList.toggle('rearOn',on);
+  if(!on)return;
+  const w=Math.round(Math.min(380,innerWidth*0.38)),h=Math.round(w*0.34),top=10;
+  if(!rearRect||rearRect.w!==w){rearRect={w,h};el.style.width=w+'px';el.style.height=h+'px';
+    document.documentElement.style.setProperty('--rearH',h+'px');rearCam.aspect=w/h;rearCam.updateProjectionMatrix()}
+  // look backwards from just above the ship; world tilt/flip is mirrored for a camera facing the other way
+  rearCam.position.set(st.x,st.y+1.6,st.z);rearCam.rotation.set(-st.pitch*0.5,st.yaw+Math.PI,-(st.flip+st.tilt));
+  const sv=ship.visible;ship.visible=false;
+  const x=Math.round((innerWidth-w)/2),y=innerHeight-top-h;
+  R.setScissorTest(true);R.setScissor(x,y,w,h);R.setViewport(x,y,w,h);
+  R.render(scene,rearCam);
+  R.setScissorTest(false);R.setViewport(0,0,innerWidth,innerHeight);ship.visible=sv;
 }leaderUI();
 
 /* ---------- view ---------- */
@@ -1196,8 +1255,10 @@ function frame(t){
    else if(st.mode==='fly'){m=st.flipped?'flip':(st.ev&&st.ev.type==='black')?'black':st.turboUntil>st.lt?'turbo':st.slowUntil>st.lt?'slow':'fly'}
    sfx.music(m)}
   {const sf=st.turboUntil>st.lt?1.55:st.slowUntil>st.lt?0.6:1;sfx.update(st.speed*sf,st.y,near,st.mode==='fly'||st.mode==='exit',dt)}
+  huntStep();
   ghostPin();
   R.render(scene,cam);
+  renderRear();
   requestAnimationFrame(frame);
 }
 showBest();

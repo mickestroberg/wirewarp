@@ -80,6 +80,9 @@ files older than 60 days are deleted. Scores come from the browser, so a determi
 Arrows/WASD, mouse (desktop) or drag (touch). Left/right click = rotate the world 90°.
 F = fullscreen, M = sound on/off, Esc/P = pause, C = chase camera / cockpit view (`placeCamera()`).
 
+From level 6 a crimson hunter flies your exact route `st.chase.d` metres behind (breadcrumbs every 2 m,
+`huntStep()`), shown in a rear-view mirror at the top of the screen (`renderRear()`).
+
 ## Ideas parked for later
 
 - AI agent league via MCP (headless sim, fixed seeds, replays)
