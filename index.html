@@ -88,6 +88,19 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .stats span{font-size:15px;color:var(--dim)}
 .shot{max-width:100%;border:1px solid var(--dim);margin:0 0 10px;display:block}
 .note{font-size:16px;color:var(--dim);margin:0 0 12px}
+.hs{margin:0 0 14px}
+.hs h2{font-weight:400;font-size:18px;color:var(--dim);letter-spacing:.18em;margin:0 0 6px}
+.hs ol{list-style:none;padding:0;margin:0;font-size:19px;color:#d8ffe0;text-align:left}
+.hs li{display:grid;grid-template-columns:2em 3.4em 1fr 3.6em;gap:6px;padding:0 8px}
+.hs li:nth-child(odd){background:rgba(125,255,154,.05)}
+.hs li b{font-weight:400;text-align:right}.hs li i{font-style:normal;color:var(--dim);text-align:right}
+.hs li.me{color:var(--gold);text-shadow:0 0 8px rgba(255,225,74,.7);animation:blink .4s steps(2) 8}
+.hs .empty{color:var(--dim);font-size:17px;text-align:center}
+.hsNew{color:var(--gold)!important;font-size:24px!important;text-shadow:0 0 10px rgba(255,225,74,.8);margin:0 0 8px!important;animation:blink .5s steps(2) 6}
+.iniRow{display:flex;gap:10px;justify-content:center;align-items:center;margin:0 0 12px}
+#ini{font:inherit;font-size:42px;width:4.8ch;text-align:center;letter-spacing:.25em;padding:0 0 0 .25em;min-height:52px;background:transparent;color:var(--gold);border:1px solid var(--gold);text-transform:uppercase;caret-color:var(--gold);box-shadow:0 0 14px rgba(255,225,74,.35);outline:none}
+#ini:focus{box-shadow:0 0 18px rgba(255,225,74,.7)}
+.leader{font-size:17px;color:var(--gold);margin-top:4px;min-height:1.2em}
 @media(max-width:600px){h1{font-size:40px}.hud b{font-size:24px}#mult{font-size:30px}.toast{font-size:34px}.warn{font-size:30px}.pc{top:auto;bottom:max(64px,calc(env(safe-area-inset-bottom) + 64px))}button{font-size:21px;padding:6px 16px}}
 </style>
 </head>
@@ -120,6 +133,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 </ul>
 <div class="row"><button id="go">Daily run</button><button id="free" class="ghost">Free flight</button></div>
 <div class="daily" id="dailyInfo">Same city for everyone today</div>
+<div class="leader" id="leader"></div>
 <label class="chk"><input type="checkbox" id="fsPref" checked> Play fullscreen</label>
 <small>Arrows/WASD, mouse, or drag with your finger · F = fullscreen</small>
 </div></div>
@@ -128,6 +142,15 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 <h1 id="crashH">CRASH</h1>
 <p id="crashTxt">0 points</p>
 <div class="stats"><div><b id="sLvl">1</b><span>level</span></div><div><b id="sHoles">0</b><span>holes</span></div><div><b id="sWarps">0</b><span>warps</span></div></div>
+<div class="hs" id="hs" hidden>
+<div id="hsEntry" hidden>
+<p class="hsNew" id="hsNew">NEW HIGH SCORE!</p>
+<div class="iniRow"><input id="ini" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Your initials, up to 3 letters" placeholder="AAA"><button id="iniOk">OK</button></div>
+</div>
+<h2>TODAY'S TOP 10</h2>
+<ol id="hsList"></ol>
+<small id="hsNote"></small>
+</div>
 <div id="shareBox" hidden><img class="shot" id="shot" alt="Your WireWarp result"><p class="note">Long-press or right-click the picture to save it.</p></div>
 <div class="row"><button id="again">Fly again</button><button id="share" class="ghost">Share</button><button id="copy" class="ghost">Copy result</button><button id="crashMenu" class="ghost">Menu</button></div>
 <small id="copyNote">&nbsp;</small>
@@ -559,7 +582,9 @@ function dailyUI(){let d=0;try{d=+localStorage.getItem('ww_daily_'+today())||0}c
 dailyUI();
 
 const inp={px:0,py:0},keys={};
-addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=1;
+// while typing initials, none of the game's keyboard shortcuts apply
+const typing=e=>!!(e.target&&e.target.tagName==='INPUT'&&e.target.type==='text');
+addEventListener('keydown',e=>{if(typing(e))return;const k=e.key.toLowerCase();keys[k]=1;
   if((e.key===' '||e.key==='Enter')&&(st.mode==='intro'||st.mode==='crash')&&!(e.target&&e.target.tagName==='BUTTON')){e.preventDefault();begin(st.mode==='crash'?daily:true)}
   if(k==='escape'||k==='p'){if(st.mode==='pause'){if(performance.now()-st.pausedAt>400)resume()}else if(st.mode==='crash')toMenu();else pause()}});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=0});
@@ -589,7 +614,7 @@ function exitFS(){try{const p=(document.exitFullscreen||document.webkitExitFulls
 function fsUI(){$('fsBtn').hidden=!fsOK||isFS()||st.mode!=='crash'}
 document.addEventListener('fullscreenchange',()=>{fsUI();resize()});document.addEventListener('webkitfullscreenchange',()=>{fsUI();resize()});
 $('fsBtn').onclick=goFS;
-addEventListener('keydown',e=>{if(e.key.toLowerCase()==='f'){isFS()?exitFS():goFS()}});
+addEventListener('keydown',e=>{if(!typing(e)&&e.key.toLowerCase()==='f'){isFS()?exitFS():goFS()}});
 try{$('fsPref').checked=localStorage.getItem('vf_fs')!=='0'}catch(e){}
 $('fsPref').onchange=()=>{try{localStorage.setItem('vf_fs',$('fsPref').checked?'1':'0')}catch(e){}};
 if(!fsOK)$('fsPref').closest('label').hidden=true;
@@ -601,16 +626,16 @@ sfx.onstate=sndUI;
 // if sound was not audible yet, the first press means "turn it on", never "turn it off"
 const sndPress=()=>{const was=sfx.running&&!sfx.muted;sfx.init();if(was)sfx.setMuted(true);else sfx.setMuted(false);sndUI()};
 $('snd').onclick=e=>{e.stopPropagation();sndPress();$('snd').blur()};
-addEventListener('keydown',e=>{if(e.key.toLowerCase()==='m')sndPress()});
+addEventListener('keydown',e=>{if(!typing(e)&&e.key.toLowerCase()==='m')sndPress()});
 /* ---------- run flow ---------- */
 let run={holes:0,warps:0,maxL:1};
 function begin(isDaily){
   sfx.init();sfx.dive();
   if($('fsPref').checked)goFS();
   daily=isDaily;runSeed=daily?hashStr('ww'+today())%100000+11:Math.floor(Math.random()*1e6)+11;
-  gR=mulberry(runSeed);st.score=0;run={holes:0,warps:0,maxL:1};reset(1);showBest();
+  gR=mulberry(runSeed);st.score=0;run={holes:0,warps:0,maxL:1,day:today(),id:(run.id||0)+1};reset(1);showBest();
   st.mode='dive';st.diveT=0;st.carryT=0;st.dFlash=0;
-  $('start').hidden=true;$('crash').hidden=true;$('pause').hidden=true;$('shareBox').hidden=true;fsUI();ctlUI();
+  $('start').hidden=true;$('crash').hidden=true;$('pause').hidden=true;$('shareBox').hidden=true;$('hs').hidden=true;pending=null;fsUI();ctlUI();
   for(const s of wD)s.z=-Math.random()*300;
 }
 $('go').onclick=()=>begin(true);$('free').onclick=()=>begin(false);$('again').onclick=()=>begin(daily);
@@ -635,7 +660,7 @@ function toMenu(){
   streaks.op=0;tube.op=0;core.material.opacity=0;warp.rotation.set(0,0,0);
   flashA=0;$('flash').style.opacity=0;$('lost').classList.remove('on');$('toast').classList.remove('on');toastT=0;
   $('crash').hidden=true;$('pause').hidden=true;$('start').hidden=false;
-  showBest();dailyUI();fsUI();ctlUI();$('go').focus();
+  showBest();dailyUI();leaderUI();fsUI();ctlUI();$('go').focus();
 }
 $('pauseBtn').onclick=e=>{e.stopPropagation();pause()};
 $('resume').onclick=resume;$('quit').onclick=toMenu;$('crashMenu').onclick=toMenu;
@@ -657,6 +682,7 @@ function crash(why){
   $('sLvl').textContent=st.level;$('sHoles').textContent=run.holes;$('sWarps').textContent=run.warps;
   $('copyNote').innerHTML='&nbsp;';
   $('crash').hidden=false;$('again').focus();fsUI();ctlUI();
+  boardAfterCrash(s);
 }
 function spawnPortal(){
   const ahead=170,fx=st.x-Math.sin(st.yaw)*ahead,fz=st.z-Math.cos(st.yaw)*ahead;
@@ -714,6 +740,63 @@ $('copy').onclick=async()=>{
   try{await navigator.clipboard.writeText(resultText());$('copyNote').textContent='Copied! Paste it anywhere.'}
   catch(e){$('copyNote').textContent=resultText().replace(/\n/g,' · ')}
 };
+
+/* ---------- shared daily top list (api/scores.php on the same host) ---------- */
+const API='api/scores.php',TOPN=10;
+async function fetchTop(day){
+  try{const r=await fetch(API+'?day='+encodeURIComponent(day),{cache:'no-store'});if(!r.ok)throw 0;
+    const j=await r.json();return Array.isArray(j.top)?j.top:null}catch(e){return null}
+}
+function renderTop(top,meRank){
+  const ol=$('hsList');ol.textContent='';
+  if(!top.length){const li=document.createElement('li');li.className='empty';li.style.display='block';li.textContent='No scores yet today. Be the first!';ol.appendChild(li);return}
+  top.forEach((e,k)=>{const li=document.createElement('li');if(k+1===meRank)li.className='me';
+    const c=(tag,txt)=>{const el=document.createElement(tag);el.textContent=txt;li.appendChild(el)};
+    c('span',(k+1)+'.');c('span',e.i);c('b',e.s.toLocaleString('en-US'));c('i','L'+e.l);ol.appendChild(li)});
+}
+const savedIni=()=>{try{return localStorage.getItem('ww_ini')||''}catch(e){return ''}};
+let pending=null; // the run waiting for initials
+async function boardAfterCrash(s){
+  $('hs').hidden=true;$('hsEntry').hidden=true;$('hsNote').textContent='';pending=null;
+  if(!daily)return;
+  const id=run.id,day=run.day,top=await fetchTop(day);
+  if(!top||st.mode!=='crash'||run.id!==id)return; // no server, or the player already moved on
+  $('hs').hidden=false;renderTop(top,0);
+  if(s>0&&(top.length<TOPN||s>top[top.length-1].s)){
+    pending={id,day,score:s,level:st.level,holes:run.holes,warps:run.warps};
+    $('hsNew').textContent=(!top.length||s>top[0].s?"TODAY'S RECORD!":'TOP '+TOPN+' TODAY!')+' ENTER YOUR INITIALS';
+    $('hsEntry').hidden=false;const inp=$('ini');inp.value=savedIni();inp.disabled=false;$('iniOk').disabled=false;
+    inp.focus();inp.select();
+  }
+}
+$('ini').addEventListener('input',e=>{const v=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3);if(v!==e.target.value)e.target.value=v});
+$('ini').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submitScore()}});
+$('iniOk').onclick=()=>submitScore();
+async function submitScore(){
+  if(!pending)return;const ini=$('ini').value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3);
+  if(!ini){$('ini').focus();return}
+  try{localStorage.setItem('ww_ini',ini)}catch(e){}
+  const p=pending;pending=null;$('ini').disabled=true;$('iniOk').disabled=true;$('hsNote').textContent='Sending…';
+  try{
+    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({day:p.day,initials:ini,score:p.score,level:p.level,holes:p.holes,warps:p.warps})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||!Array.isArray(j.top))throw new Error(j.error||'Could not save the score');
+    if(run.id!==p.id)return;
+    $('hsEntry').hidden=true;renderTop(j.top,j.rank);
+    $('hsNote').textContent=j.rank===1?'You hold today\'s record!':j.rank?'You are #'+j.rank+' today':'Someone just beat you to it!';
+    sfx.bonus();leaderUI();$('again').focus();
+  }catch(e){
+    if(run.id!==p.id)return;pending=p;$('ini').disabled=false;$('iniOk').disabled=false;
+    $('hsNote').textContent=(e&&e.message?e.message:'Could not save the score')+'. Try again.';
+  }
+}
+async function leaderUI(){
+  const top=await fetchTop(today()),el=$('leader');
+  if(!top||!top.length){el.textContent='';return}
+  el.textContent="Today's top: "+top.slice(0,3).map((e,k)=>(k+1)+'. '+e.i+' '+e.s.toLocaleString('en-US')).join(' · ');
+}
+leaderUI();
 
 /* ---------- view ---------- */
 let baseFov=70;

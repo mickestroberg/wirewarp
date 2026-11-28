@@ -27,16 +27,35 @@ npx serve .
 
 ## Publish
 
-Hosted on GitHub Pages (repo `mickestroberg/wirewarp`, branch `main`, root folder) at https://wirewarp.strobergs.se.
-The `CNAME` file sets the custom domain; DNS at One.com has `wirewarp CNAME mickestroberg.github.io`.
+Hosted on the One.com web space at https://wirewarp.strobergs.se (subdomain `wirewarp`, PHP needed for the
+top list). The source also lives on GitHub (`mickestroberg/wirewarp`) as a backup; GitHub Pages is no longer used.
 
-To publish a new version:
+To publish a new version (commits + pushes to GitHub, then uploads with scp; you type the SFTP password):
 
 ```
-.\publish.ps1 "what changed"
+.\publish.ps1 "what changed"            # index.html + api/
+.\publish.ps1 "what changed" -Music     # also the music folder
 ```
+
+The SFTP host, user and remote folder are parameters at the top of `publish.ps1`.
 
 The share address is set in `index.html`: `const SITE='wirewarp.strobergs.se';`
+
+## Shared daily top list (PHP)
+
+`api/scores.php` keeps today's top list for the Daily run (one JSON file per day in `api/data/`,
+blocked from the web by `api/data/.htaccess`). Needs PHP 7.4+, no database. GitHub Pages cannot run
+PHP, which is why the whole site lives on One.com. The game calls `api/scores.php` on its own host
+(`const API=` in `index.html`). If the game is ever served from another domain, set `API` to the full URL and
+add that domain to `ALLOWED_ORIGINS` in `scores.php`.
+
+The `api/data/` folder must be writable by PHP (it is created automatically if missing).
+If the API cannot be reached, the game just hides the list.
+
+In the game: after a Daily run that makes today's top 10, the crash screen asks for 1–3 initials
+(letters/digits, remembered on the device). The start screen shows today's top 3.
+Limits in `scores.php`: top 10 shown, 50 kept per day, at most 60 posts per visitor and day,
+files older than 60 days are deleted. Scores come from the browser, so a determined cheater can post fake ones.
 
 ## Dependencies
 
@@ -54,10 +73,9 @@ The share address is set in `index.html`: `const SITE='wirewarp.strobergs.se';`
 ## Controls
 
 Arrows/WASD, mouse (desktop) or drag (touch). Left/right click = rotate the world 90°.
-F = fullscreen, M = sound on/off.
+F = fullscreen, M = sound on/off, Esc/P = pause.
 
 ## Ideas parked for later
 
 - AI agent league via MCP (headless sim, fixed seeds, replays)
 - Attract mode / screensaver with autopilot
-- Online high-score list
