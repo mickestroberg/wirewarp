@@ -28,7 +28,7 @@ npx serve .
 ## Publish
 
 Hosted on the One.com web space at https://wirewarp.strobergs.se (subdomain `wirewarp`, PHP needed for the
-top list). The source also lives on GitHub (`mickestroberg/wirewarp`) as a backup; GitHub Pages is no longer used.
+top list). The source also lives on GitHub (`mickestroberg/wirewarp`) as a backup; GitHub Pages is turned off for the repo.
 
 To publish a new version (commits + pushes to GitHub, then uploads with scp; you type the SFTP password):
 
