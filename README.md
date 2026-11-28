@@ -78,7 +78,7 @@ files older than 60 days are deleted. Scores come from the browser, so a determi
 ## Controls
 
 Arrows/WASD, mouse (desktop) or drag (touch). Left/right click = rotate the world 90°.
-F = fullscreen, M = sound on/off, Esc/P = pause.
+F = fullscreen, M = sound on/off, Esc/P = pause, C = chase camera / cockpit view (`placeCamera()`).
 
 ## Ideas parked for later
 

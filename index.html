@@ -37,6 +37,7 @@ canvas#c.mirror{transform:scaleX(-1)}
 .pc svg{width:40px;height:40px;display:block;margin:0 auto;transition:transform .1s linear}
 .pc span{font-size:17px;white-space:nowrap}
 .cross{position:fixed;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;pointer-events:none;opacity:.8;stroke:var(--ink)}
+body.cam3 .cross{display:none}
 .toast{position:fixed;left:0;right:0;top:30%;text-align:center;pointer-events:none;font-size:44px;color:var(--gold);text-shadow:0 0 12px rgba(255,225,74,.9);opacity:0;transition:opacity .3s,transform .6s;transform:translateY(10px);padding:0 12px}
 .toast.on{opacity:1;transform:none}
 .toast small{display:block;font-size:24px;color:#fff;text-shadow:0 0 8px rgba(255,255,255,.7)}
@@ -142,8 +143,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 <div class="daily" id="dailyInfo">Same city for everyone today</div>
 <div class="leader" id="leader"></div>
 <label class="chk" id="ghostRow" hidden><input type="checkbox" id="ghostPref" checked> <span id="ghostLbl">Race the leader's ghost</span></label>
+<label class="chk"><input type="checkbox" id="camPref" checked> Chase camera (C)</label>
 <label class="chk"><input type="checkbox" id="fsPref" checked> Play fullscreen</label>
-<small>Arrows/WASD, mouse, or drag with your finger · F = fullscreen</small>
+<small>Arrows/WASD, mouse, or drag with your finger · F = fullscreen · C = camera</small>
 </div></div>
 
 <div class="panel crash" id="crash" hidden><div class="box">
@@ -574,7 +576,7 @@ const sfx=(()=>{
 const st={mode:'intro',score:0};
 function reset(L){Object.assign(st,{level:L,x:0,y:40,z:0,yaw:0,pitch:0,roll:0,cfg:lvlCfg(L),lt:0,
   flip:0,flipped:false,warnAt:-1,mult:1,portalOn:false,warpT:0,turn:null,boost:-1,tq:0,tilt:0,
-  turboUntil:-1,slowUntil:-1,ev:null,evWarn:-1,chase:null,nextRing:6,carryT:99,lvT:0,recNext:0});
+  turboUntil:-1,slowUntil:-1,ev:null,evWarn:-1,chase:null,nextRing:6,carryT:99,lvT:0,recNext:0,camSnap:true});
   st.nextTurn=14+gR()*10;st.speed=st.cfg.speed;st.nextFlip=st.cfg.flipEvery+gR()*8;st.nextEv=14+gR()*8;
   $('turn').classList.remove('on');$('warn').classList.remove('on');cv.classList.remove('mirror');
   portal.visible=false;$('pc').classList.remove('on');$('lvl').textContent=L;$('chaseTxt').style.display='none';$('chase').style.opacity=0;
@@ -819,12 +821,43 @@ function recStep(){
   const lv=rec.lv[rec.lv.length-1];if(!lv||lv.l!==st.level||rec.n>=GH_MAX)return;rec.n++;
   lv.d.push(Math.round(st.x*10),Math.round(st.y*10),Math.round(st.z*10),Math.round(st.yaw*1000),Math.round(st.pitch*1000),Math.round(st.roll*1000),Math.round(st.score));
 }
-// wire jet, nose along -z like the camera
-const ghostM=glowLines(12,{width:4,ref:25,core:1.3});
-{const P=[[0,0,-2.6],[-2.6,0,1.1],[0,0,0.3],[2.6,0,1.1],[0,0.9,1.3],[0,0,-0.8]],c=[0.78,0.6,1],
-   E=[[0,1],[1,2],[2,3],[3,0],[2,4],[4,5],[1,3]];
- E.forEach(([a,b],i)=>ghostM.seg(i,...P[a],...P[b],...c));ghostM.commit()}
+// wire jet, nose along -z like the camera (shared by the ghost and the player's own ship)
+function jetLines(c,opts){
+  const m=glowLines(12,opts),P=[[0,0,-2.6],[-2.6,0,1.1],[0,0,0.3],[2.6,0,1.1],[0,0.9,1.3],[0,0,-0.8]],
+    E=[[0,1],[1,2],[2,3],[3,0],[2,4],[4,5],[1,3]];
+  E.forEach(([a,b],i)=>m.seg(i,...P[a],...P[b],...c));m.commit();return m;
+}
+const ghostM=jetLines([0.78,0.6,1],{width:4,ref:25,core:1.3});
 const ghost=new THREE.Group();ghost.rotation.order='YXZ';ghost.add(ghostM);ghost.visible=false;scene.add(ghost);
+
+/* ---------- chase camera: the player's own ship, seen from a bit behind and above ----------
+   The camera swings after the ship with a little lag (slerp), and only takes part of the bank,
+   so you see the ship lean into turns. C or the start-screen box switches back to the cockpit view. */
+const shipM=jetLines([1,1,1],{width:4,ref:12,core:1.4});
+const ship=new THREE.Group();ship.rotation.order='YXZ';ship.add(shipM);ship.visible=false;scene.add(ship);
+const camQ=new THREE.Quaternion(),tgtQ=new THREE.Quaternion(),camE=new THREE.Euler(0,0,0,'YXZ'),camOff=new THREE.Vector3();
+const CAM_BACK=14,CAM_UP=3.8;
+let chaseCam=true;try{chaseCam=localStorage.getItem('ww_cam')!=='cockpit'}catch(e){}
+function camUI(){document.body.classList.toggle('cam3',chaseCam);$('camPref').checked=chaseCam}
+function setCam(v){chaseCam=v;st.camSnap=true;try{localStorage.setItem('ww_cam',v?'chase':'cockpit')}catch(e){}camUI()}
+$('camPref').onchange=()=>setCam($('camPref').checked);
+addEventListener('keydown',e=>{if(!typing(e)&&e.key.toLowerCase()==='c')setCam(!chaseCam)});
+camUI();
+function placeCamera(dt,jx,jy){
+  const roll=st.roll+st.flip+st.tilt;
+  if(!chaseCam){
+    ship.visible=false;cam.position.set(st.x+jx,st.y+jy,st.z);cam.rotation.set(st.pitch,st.yaw,roll);return;
+  }
+  camE.set(st.pitch*0.85,st.yaw,st.roll*0.35+st.flip+st.tilt);tgtQ.setFromEuler(camE);
+  if(st.camSnap){camQ.copy(tgtQ);st.camSnap=false}else camQ.slerp(tgtQ,1-Math.exp(-dt*5));
+  camOff.set(0,CAM_UP,CAM_BACK).applyQuaternion(camQ);
+  // keep the camera out of the ground (and below the ceiling city) when climbing or flipped
+  const top=st.cfg.ceiling?CEIL-1.5:1e9;
+  cam.position.set(st.x+camOff.x+jx,Math.min(top,Math.max(1.5,st.y+camOff.y+jy)),st.z+camOff.z);
+  cam.quaternion.copy(camQ);
+  ship.position.set(st.x,st.y,st.z);ship.rotation.set(st.pitch,st.yaw,roll);
+  ship.visible=st.mode!=='crash';shipM.tint.copy(matHi.color);shipM.op=Math.max(0.35,matHi.opacity);
+}
 // fading trail behind the ghost: the last 2 seconds of its recorded path
 const GH_TRAIL=20,ghostTrail=glowLines(GH_TRAIL,{width:5,ref:30,core:0.9});ghostTrail.visible=false;scene.add(ghostTrail);
 const ghostTag=new THREE.Sprite(new THREE.SpriteMaterial({sizeAttenuation:false,depthTest:false,transparent:true}));
@@ -1126,8 +1159,7 @@ function frame(t){
   spG.attributes.position.needsUpdate=true;
   matGold.color.setHSL(0.14,1,0.55+0.12*Math.sin(t/180));
   const sh=shake*0.6;
-  cam.position.set(st.x+(Math.random()-.5)*sh,st.y+(Math.random()-.5)*sh,st.z);
-  cam.rotation.set(st.pitch,st.yaw,st.roll+st.flip+st.tilt);
+  placeCamera(dt,(Math.random()-.5)*sh,(Math.random()-.5)*sh);
   if(flashA>0){flashA=Math.max(0,flashA-dt*1.6);$('flash').style.opacity=flashA}
   if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').classList.remove('on')}
   $('score').textContent=String(Math.round(st.score)).padStart(6,'0');
