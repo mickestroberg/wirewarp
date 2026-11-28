@@ -102,6 +102,10 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 #ini:focus{box-shadow:0 0 18px rgba(255,225,74,.7)}
 .ghostTxt{display:none;margin-top:6px;font-size:18px!important;color:var(--warp)!important;text-shadow:0 0 8px rgba(200,160,255,.8)}
 .ghostTxt.on{display:block}
+.gpin{position:fixed;left:0;top:0;pointer-events:none;display:none;color:var(--warp);text-align:center;text-shadow:0 0 8px rgba(200,160,255,.9);z-index:1}
+.gpin.on{display:block}
+.gpin svg{width:30px;height:30px;display:block;margin:0 auto;filter:drop-shadow(0 0 4px rgba(200,160,255,.9))}
+.gpin span{font-size:16px;white-space:nowrap}
 .leader{font-size:17px;color:var(--gold);margin-top:4px;min-height:1.2em}
 @media(max-width:600px){h1{font-size:40px}.hud b{font-size:24px}#mult{font-size:30px}.toast{font-size:34px}.warn{font-size:30px}.pc{top:auto;bottom:max(64px,calc(env(safe-area-inset-bottom) + 64px))}button{font-size:21px;padding:6px 16px}}
 </style>
@@ -117,6 +121,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 <div class="pc" id="pc"><svg viewBox="0 0 40 40" id="arrow"><path d="M20 4 L32 30 L20 23 L8 30 Z" fill="none" stroke="currentColor" stroke-width="2"/></svg><span id="pcTxt">WORMHOLE</span></div>
 <button class="fs" id="fsBtn" hidden>Fullscreen</button>
 <div class="ctl"><button id="snd" aria-label="Sound on or off">SOUND ON</button><button id="pauseBtn" aria-label="Pause" hidden>❚❚ PAUSE</button></div>
+<div class="gpin" id="gpin"><svg viewBox="0 0 30 30" id="gpinArrow"><path d="M15 3 L25 25 L15 19 L5 25 Z" fill="rgba(200,160,255,.25)" stroke="currentColor" stroke-width="2"/></svg><span id="gpinTxt">GHOST</span></div>
 <div class="toast" id="toast"></div>
 <div class="warn" id="warn">WORLD FLIPPING</div>
 <div class="turn" id="turn"><svg viewBox="0 0 70 70" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="23" y="8" width="24" height="54" rx="4"/><path d="M31 55h8"/></svg><b id="turnTxt">ROTATE YOUR PHONE</b><i id="turnT">5</i></div>
@@ -875,6 +880,25 @@ function ghostStep(){
     }else txt.classList.remove('on');
   }else txt.classList.remove('on');
   ghost.visible=ghostTag.visible=show;if(!show)ghostTrail.visible=false;
+}
+// edge-of-screen pointer when the ghost is off screen (runs after the camera is placed for this frame)
+const gpV=new THREE.Vector3();
+function ghostPin(){
+  const el=$('gpin');
+  if(!ghost.visible||st.mode!=='fly'){el.classList.remove('on');return}
+  cam.updateMatrixWorld();
+  gpV.copy(ghost.position).applyMatrix4(cam.matrixWorldInverse); // view space: -z is ahead
+  const ahead=gpV.z<0;
+  if(ahead){const p=ghost.position.clone().project(cam);if(Math.abs(p.x)<0.92&&Math.abs(p.y)<0.88){el.classList.remove('on');return}}
+  // direction on screen (view x right, y up); straight behind points down
+  let dx=gpV.x,dy=gpV.y;if(!ahead&&Math.hypot(dx,dy)<1e-3)dy=-1;
+  if(cv.classList.contains('mirror'))dx=-dx;
+  const W=innerWidth,H=innerHeight,m=46,n=Math.hypot(dx,dy)||1;dx/=n;dy/=n;
+  const t=Math.min((W/2-m)/Math.max(1e-3,Math.abs(dx)),(H/2-m)/Math.max(1e-3,Math.abs(dy)));
+  el.style.transform='translate('+(W/2+dx*t)+'px,'+(H/2-dy*t)+'px) translate(-50%,-50%)';
+  $('gpinArrow').style.transform='rotate('+(Math.atan2(dx,dy)*180/Math.PI)+'deg)';
+  $('gpinTxt').textContent=ghostRun.i+' '+Math.round(Math.hypot(ghost.position.x-st.x,ghost.position.z-st.z))+' m';
+  el.classList.add('on');
 }leaderUI();
 
 /* ---------- view ---------- */
@@ -1116,6 +1140,7 @@ function frame(t){
    else if(st.mode==='fly'){m=st.flipped?'flip':(st.ev&&st.ev.type==='black')?'black':st.turboUntil>st.lt?'turbo':st.slowUntil>st.lt?'slow':'fly'}
    sfx.music(m)}
   {const sf=st.turboUntil>st.lt?1.55:st.slowUntil>st.lt?0.6:1;sfx.update(st.speed*sf,st.y,near,st.mode==='fly'||st.mode==='exit',dt)}
+  ghostPin();
   R.render(scene,cam);
   requestAnimationFrame(frame);
 }
