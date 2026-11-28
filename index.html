@@ -98,8 +98,10 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .hs .empty{color:var(--dim);font-size:17px;text-align:center}
 .hsNew{color:var(--gold)!important;font-size:24px!important;text-shadow:0 0 10px rgba(255,225,74,.8);margin:0 0 8px!important;animation:blink .5s steps(2) 6}
 .iniRow{display:flex;gap:10px;justify-content:center;align-items:center;margin:0 0 12px}
-#ini{font:inherit;font-size:42px;width:4.8ch;text-align:center;letter-spacing:.25em;padding:0 0 0 .25em;min-height:52px;background:transparent;color:var(--gold);border:1px solid var(--gold);text-transform:uppercase;caret-color:var(--gold);box-shadow:0 0 14px rgba(255,225,74,.35);outline:none}
+#ini{font:inherit;font-size:42px;width:6.2ch;text-align:center;letter-spacing:.25em;padding:0 0 0 .25em;min-height:52px;background:transparent;color:var(--gold);border:1px solid var(--gold);text-transform:uppercase;caret-color:var(--gold);box-shadow:0 0 14px rgba(255,225,74,.35);outline:none}
 #ini:focus{box-shadow:0 0 18px rgba(255,225,74,.7)}
+.ghostTxt{display:none;margin-top:6px;font-size:18px!important;color:var(--warp)!important;text-shadow:0 0 8px rgba(200,160,255,.8)}
+.ghostTxt.on{display:block}
 .leader{font-size:17px;color:var(--gold);margin-top:4px;min-height:1.2em}
 @media(max-width:600px){h1{font-size:40px}.hud b{font-size:24px}#mult{font-size:30px}.toast{font-size:34px}.warn{font-size:30px}.pc{top:auto;bottom:max(64px,calc(env(safe-area-inset-bottom) + 64px))}button{font-size:21px;padding:6px 16px}}
 </style>
@@ -108,7 +110,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 <canvas id="c"></canvas>
 <div class="scan"></div><div class="vig"></div><div class="chase" id="chase"></div><div class="flash" id="flash"></div>
 <svg class="cross" viewBox="0 0 64 64" fill="none" stroke-width="1.5"><path d="M4 32h18M42 32h18M32 4v14M32 46v14"/><circle cx="32" cy="32" r="3"/></svg>
-<div class="hud tl"><span>SCORE</span><b id="score">000000</b><span>BEST <i id="best">0</i></span></div>
+<div class="hud tl"><span>SCORE</span><b id="score">000000</b><span>BEST <i id="best">0</i></span><span id="ghostTxt" class="ghostTxt"></span></div>
 <div class="hud tr"><span>ALTITUDE</span><b id="alt">040</b><span>LEVEL <i id="lvl">1</i> · HDG <i id="hdg">000</i>°</span></div>
 <div class="hud br"><span id="chaseTxt">CHASER 0 m</span><span>MULTIPLIER</span><b id="mult">×1.0</b></div>
 <div class="hud bl"><span id="hint">FLY LOW + TURN = MORE POINTS</span></div>
@@ -134,6 +136,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 <div class="row"><button id="go">Daily run</button><button id="free" class="ghost">Free flight</button></div>
 <div class="daily" id="dailyInfo">Same city for everyone today</div>
 <div class="leader" id="leader"></div>
+<label class="chk" id="ghostRow" hidden><input type="checkbox" id="ghostPref" checked> <span id="ghostLbl">Race the leader's ghost</span></label>
 <label class="chk"><input type="checkbox" id="fsPref" checked> Play fullscreen</label>
 <small>Arrows/WASD, mouse, or drag with your finger · F = fullscreen</small>
 </div></div>
@@ -566,7 +569,7 @@ const sfx=(()=>{
 const st={mode:'intro',score:0};
 function reset(L){Object.assign(st,{level:L,x:0,y:40,z:0,yaw:0,pitch:0,roll:0,cfg:lvlCfg(L),lt:0,
   flip:0,flipped:false,warnAt:-1,mult:1,portalOn:false,warpT:0,turn:null,boost:-1,tq:0,tilt:0,
-  turboUntil:-1,slowUntil:-1,ev:null,evWarn:-1,chase:null,nextRing:6,carryT:99});
+  turboUntil:-1,slowUntil:-1,ev:null,evWarn:-1,chase:null,nextRing:6,carryT:99,lvT:0,recNext:0});
   st.nextTurn=14+gR()*10;st.speed=st.cfg.speed;st.nextFlip=st.cfg.flipEvery+gR()*8;st.nextEv=14+gR()*8;
   $('turn').classList.remove('on');$('warn').classList.remove('on');cv.classList.remove('mirror');
   portal.visible=false;$('pc').classList.remove('on');$('lvl').textContent=L;$('chaseTxt').style.display='none';$('chase').style.opacity=0;
@@ -634,6 +637,7 @@ function begin(isDaily){
   if($('fsPref').checked)goFS();
   daily=isDaily;runSeed=daily?hashStr('ww'+today())%100000+11:Math.floor(Math.random()*1e6)+11;
   gR=mulberry(runSeed);st.score=0;run={holes:0,warps:0,maxL:1,day:today(),id:(run.id||0)+1};reset(1);showBest();
+  rec=daily?{v:1,hz:GH_HZ,lv:[],n:0}:null;recLevel(1);ghostStart();
   st.mode='dive';st.diveT=0;st.carryT=0;st.dFlash=0;
   $('start').hidden=true;$('crash').hidden=true;$('pause').hidden=true;$('shareBox').hidden=true;$('hs').hidden=true;pending=null;fsUI();ctlUI();
   for(const s of wD)s.z=-Math.random()*300;
@@ -763,7 +767,7 @@ async function boardAfterCrash(s){
   if(!top||st.mode!=='crash'||run.id!==id)return; // no server, or the player already moved on
   $('hs').hidden=false;renderTop(top,0);
   if(s>0&&(top.length<TOPN||s>top[top.length-1].s)){
-    pending={id,day,score:s,level:st.level,holes:run.holes,warps:run.warps};
+    pending={id,day,score:s,level:st.level,holes:run.holes,warps:run.warps,ghost:rec&&s>(top[0]?top[0].s:0)?{v:1,hz:rec.hz,lv:rec.lv}:null};
     $('hsNew').textContent=(!top.length||s>top[0].s?"TODAY'S RECORD!":'TOP '+TOPN+' TODAY!')+' ENTER YOUR INITIALS';
     $('hsEntry').hidden=false;const inp=$('ini');inp.value=savedIni();inp.disabled=false;$('iniOk').disabled=false;
     inp.focus();inp.select();
@@ -779,7 +783,7 @@ async function submitScore(){
   const p=pending;pending=null;$('ini').disabled=true;$('iniOk').disabled=true;$('hsNote').textContent='Sending…';
   try{
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({day:p.day,initials:ini,score:p.score,level:p.level,holes:p.holes,warps:p.warps})});
+      body:JSON.stringify({day:p.day,initials:ini,score:p.score,level:p.level,holes:p.holes,warps:p.warps,ghost:p.ghost||undefined})});
     const j=await r.json().catch(()=>({}));
     if(!r.ok||!Array.isArray(j.top))throw new Error(j.error||'Could not save the score');
     if(run.id!==p.id)return;
@@ -795,8 +799,83 @@ async function leaderUI(){
   const top=await fetchTop(today()),el=$('leader');
   if(!top||!top.length){el.textContent='';return}
   el.textContent="Today's top: "+top.slice(0,3).map((e,k)=>(k+1)+'. '+e.i+' '+e.s.toLocaleString('en-US')).join(' · ');
+  loadGhost();
 }
-leaderUI();
+
+/* ---------- ghost: today's leader's flight, recorded and replayed as a glowing wire plane ----------
+   Every Daily run records position, attitude and score 10 times a second, per level, on that
+   level's own clock (st.lvT, which stops while paused or in the warp tunnel). The city is the same
+   for everyone and repeats every SIZE units, so absolute coordinates line up for every player. */
+const GH_HZ=10,GH_MAX=GH_HZ*60*40,GH_MODES=['dive','fly','exit'];
+let rec=null,ghostData=null,ghostRun=null;
+function recLevel(L){if(rec)rec.lv.push({l:L,d:[]})}
+function recStep(){
+  if(!rec||st.lvT<st.recNext)return;st.recNext+=1/GH_HZ;
+  const lv=rec.lv[rec.lv.length-1];if(!lv||lv.l!==st.level||rec.n>=GH_MAX)return;rec.n++;
+  lv.d.push(Math.round(st.x*10),Math.round(st.y*10),Math.round(st.z*10),Math.round(st.yaw*1000),Math.round(st.pitch*1000),Math.round(st.roll*1000),Math.round(st.score));
+}
+// wire jet, nose along -z like the camera
+const ghostM=glowLines(12,{width:4,ref:25,core:1.3});
+{const P=[[0,0,-2.6],[-2.6,0,1.1],[0,0,0.3],[2.6,0,1.1],[0,0.9,1.3],[0,0,-0.8]],c=[0.78,0.6,1],
+   E=[[0,1],[1,2],[2,3],[3,0],[2,4],[4,5],[1,3]];
+ E.forEach(([a,b],i)=>ghostM.seg(i,...P[a],...P[b],...c));ghostM.commit()}
+const ghost=new THREE.Group();ghost.rotation.order='YXZ';ghost.add(ghostM);ghost.visible=false;scene.add(ghost);
+// fading trail behind the ghost: the last 2 seconds of its recorded path
+const GH_TRAIL=20,ghostTrail=glowLines(GH_TRAIL,{width:5,ref:30,core:0.9});ghostTrail.visible=false;scene.add(ghostTrail);
+const ghostTag=new THREE.Sprite(new THREE.SpriteMaterial({sizeAttenuation:false,depthTest:false,transparent:true}));
+ghostTag.scale.set(0.12,0.06,1);ghostTag.renderOrder=3;ghostTag.visible=false;scene.add(ghostTag);
+function ghostTagText(t){
+  const c=document.createElement('canvas');c.width=256;c.height=128;const g=c.getContext('2d');
+  g.font='64px VT323, ui-monospace, monospace';g.textAlign='center';g.textBaseline='middle';
+  g.shadowColor='rgba(200,160,255,.9)';g.shadowBlur=14;g.fillStyle='#e9d8ff';g.fillText(t,128,64);
+  if(ghostTag.material.map)ghostTag.material.map.dispose();ghostTag.material.map=new THREE.CanvasTexture(c);ghostTag.material.needsUpdate=true;
+}
+async function loadGhost(){
+  const day=today();
+  try{const r=await fetch(API+'?ghost=1&day='+day,{cache:'no-store'});if(!r.ok)throw 0;
+    const j=await r.json();if(!j||!j.g||!Array.isArray(j.g.lv))throw 0;
+    const byL={};for(const e of j.g.lv)byL[e.l]=e.d;ghostData={day,i:String(j.i||'???'),s:+j.s||0,hz:j.g.hz||GH_HZ,byL};
+  }catch(e){ghostData=null}
+  ghostUI();
+}
+function ghostUI(){
+  $('ghostRow').hidden=!ghostData;
+  if(ghostData)$('ghostLbl').textContent="Race the ghost of today's leader "+ghostData.i+' ('+ghostData.s.toLocaleString('en-US')+')';
+}
+try{$('ghostPref').checked=localStorage.getItem('ww_ghost')!=='0'}catch(e){}
+$('ghostPref').onchange=()=>{try{localStorage.setItem('ww_ghost',$('ghostPref').checked?'1':'0')}catch(e){}};
+function ghostStart(){
+  ghostRun=daily&&ghostData&&ghostData.day===run.day&&$('ghostPref').checked?ghostData:null;
+  if(ghostRun)ghostTagText(ghostRun.i);
+}
+function ghostStep(){
+  const txt=$('ghostTxt');let show=false;
+  const d=ghostRun&&GH_MODES.includes(st.mode)?ghostRun.byL[st.level]:null;
+  if(d&&d.length>=14){
+    const n=d.length/7,f=st.lvT*ghostRun.hz,k=Math.min(Math.floor(f),n-2),u=Math.min(1,f-k);
+    const v=i=>(d[k*7+i]+(d[k*7+7+i]-d[k*7+i])*u);
+    const gx=v(0)/10,gy=v(1)/10,gz=v(2)/10;
+    // the leader's flight on this level is over (warped or crashed): fade the ghost out
+    const over=Math.max(0,st.lvT-(n-1)/ghostRun.hz),dist=Math.hypot(gx-st.x,gy-st.y,gz-st.z);
+    const op=Math.max(0,1-over/0.6)*Math.max(0,Math.min(1,(dist-4)/10));
+    if(op>0.01){
+      show=true;ghost.position.set(gx,gy,gz);ghost.rotation.set(v(4)/1000,v(3)/1000,v(5)/1000);
+      ghostM.op=op*(0.75+0.25*Math.sin(T*5));ghostTag.position.set(gx,gy+3,gz);ghostTag.material.opacity=op*0.9;
+      let px=gx,py=gy,pz=gz,m=0;
+      for(let j=0;j<GH_TRAIL&&k-j>=0;j++){
+        const a=(k-j)*7,qx=d[a]/10,qy=d[a+1]/10,qz=d[a+2]/10,f0=1-j/GH_TRAIL,f1=1-(j+1)/GH_TRAIL;
+        ghostTrail.seg(m++,px,py,pz,qx,qy,qz,0.55*f0,0.35*f0,0.9*f0,0.55*f1,0.35*f1,0.9*f1);px=qx;py=qy;pz=qz;
+      }
+      ghostTrail.commit(m);ghostTrail.op=op;
+    }
+    if(st.mode==='fly'&&over<0.6){
+      const diff=Math.round(st.score-v(6));
+      txt.textContent='GHOST '+ghostRun.i+(diff>=0?' · YOU +':' · YOU −')+Math.abs(diff).toLocaleString('en-US');
+      txt.classList.add('on');
+    }else txt.classList.remove('on');
+  }else txt.classList.remove('on');
+  ghost.visible=ghostTag.visible=show;if(!show)ghostTrail.visible=false;
+}leaderUI();
 
 /* ---------- view ---------- */
 let baseFov=70;
@@ -867,7 +946,7 @@ function frame(t){
     $('lost').classList.toggle('on',w>E&&w<TT);
     if(w>TT-0.25)flashA=1;
     if(w>TT){
-      const L=st.level+1;run.maxL=L;reset(L);st.mode='exit';st.exitT=0;
+      const L=st.level+1;run.maxL=L;reset(L);recLevel(L);st.mode='exit';st.exitT=0;
       $('lost').classList.remove('on');tube.op=0;core.material.opacity=0;warp.rotation.set(0,0,0);
       for(const s of wD)s.z=-Math.random()*300;
       toast('LEVEL '+L,2.4,NEW[L]?'NEW: '+NEW[L]:'');sfx.exit();setTimeout(()=>sfx.level(),700);
@@ -961,6 +1040,8 @@ function frame(t){
   }else shake*=0.9;
   st.flip+=((st.flipped?Math.PI:0)-st.flip)*Math.min(1,dt*2.2);
   tint((1-Math.cos(st.flip))/2,light);
+  if(GH_MODES.includes(st.mode)){st.lvT+=dt;recStep()}
+  ghostStep();
   // city: wrap, move, collide
   let near=0;
   if(st.mode!=='warp')for(const b of bld){if(st.mode==='exit'||st.mode==='dive')b.inT=false;

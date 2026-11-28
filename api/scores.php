@@ -4,6 +4,8 @@
  *   GET  scores.php?day=YYYY-MM-DD   -> {"day":..,"top":[{"i":"ABC","s":12345,"l":3}, ...]}
  *   POST scores.php  JSON {"day","initials","score","level","holes","warps"}
  *                                    -> {"day":..,"top":[...],"rank":N}   (rank 0 = not in top list)
+ *        an optional "ghost" (recorded flight) is kept when the post takes first place
+ *   GET  scores.php?ghost=1&day=YYYY-MM-DD -> today's leader's ghost, 404 if none
  *
  * One small JSON file per day in ./data (blocked from the web by data/.htaccess).
  * Works on plain PHP 7.4+ shared hosting (one.com), no database needed.
@@ -68,7 +70,38 @@ function with_file($path, $fn) {
     return $result;
 }
 
+// A ghost is the leader's recorded flight path: {"v":1,"hz":10,"lv":[{"l":level,"d":[x,y,z,yaw,pitch,roll,score, ...]}]}
+// (7 integers per sample, positions x10, angles x1000). Returns a cleaned copy, or null if it does not look right.
+function clean_ghost($g) {
+    if (!is_array($g) || ($g['v'] ?? 0) !== 1) return null;
+    $hz = $g['hz'] ?? 0;
+    if (!is_int($hz) || $hz < 1 || $hz > 30) return null;
+    $lv = $g['lv'] ?? null;
+    if (!is_array($lv) || count($lv) < 1 || count($lv) > 200) return null;
+    $out = []; $total = 0;
+    foreach ($lv as $e) {
+        if (!is_array($e) || !is_int($e['l'] ?? null) || !is_array($e['d'] ?? null)) return null;
+        $d = array_values($e['d']); $n = count($d);
+        if ($n % 7) return null;
+        $total += $n;
+        if ($total > 7 * $hz * 60 * 40) return null;   // at most 40 minutes of flight
+        foreach ($d as $v) if (!is_int($v)) return null;
+        $out[] = ['l' => $e['l'], 'd' => $d];
+    }
+    return ['v' => 1, 'hz' => $hz, 'lv' => $out];
+}
+
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+// GET scores.php?ghost=1&day=YYYY-MM-DD  -> {"i","s","l","g":{ghost}} for today's leader, 404 if none
+if ($method === 'GET' && isset($_GET['ghost'])) {
+    $day = $_GET['day'] ?? gmdate('Y-m-d');
+    if (!is_string($day) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) fail('bad day');
+    $path = "$DIR/ghost-$day.json";
+    if (!is_file($path)) fail('no ghost', 404);
+    readfile($path);
+    exit;
+}
 
 if ($method === 'GET') {
     $day = $_GET['day'] ?? gmdate('Y-m-d');
@@ -80,7 +113,9 @@ if ($method === 'GET') {
 
 if ($method !== 'POST') fail('method not allowed', 405);
 
-$in = json_decode((string)file_get_contents('php://input'), true);
+$raw = (string)file_get_contents('php://input');
+if (strlen($raw) > 4000000) fail('too large', 413);
+$in = json_decode($raw, true);
 if (!is_array($in)) fail('bad json');
 
 $day = $in['day'] ?? '';
@@ -115,6 +150,17 @@ $result = with_file("$DIR/scores-$day.json", function ($list) use ($ini, $score,
     foreach ($list as $k => $e) { if ($e === $entry) { $rank = $k + 1; break; } }
     return [$list, ['top' => public_top($list), 'rank' => $rank <= TOP ? $rank : 0]];
 });
+
+// the new leader's flight becomes today's ghost (written to a temp file first, then swapped in)
+if ($result['rank'] === 1 && isset($in['ghost'])) {
+    $ghost = clean_ghost($in['ghost']);
+    if ($ghost) {
+        $tmp = "$DIR/ghost-$day.json." . getmypid() . '.tmp';
+        if (file_put_contents($tmp, json_encode(['i' => $ini, 's' => $score, 'l' => $level, 'g' => $ghost])) !== false) {
+            rename($tmp, "$DIR/ghost-$day.json");
+        }
+    }
+}
 
 // tidy up files older than 60 days (cheap, runs on every post)
 foreach (glob("$DIR/*-*.json") ?: [] as $f) {
