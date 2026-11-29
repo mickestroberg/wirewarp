@@ -282,6 +282,18 @@ function fillGeo(w,h,d,H){
 // edges of the building you are about to fly into light up, and the one you hit turns red
 const matWarn=new THREE.LineBasicMaterial({transparent:true}),matHit=new THREE.LineBasicMaterial({color:0xff3b2e});
 const matHitFill=new THREE.MeshBasicMaterial({color:0x3a0806,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
+// roof outline (drawn brighter than the walls) and the four roof corners as glowing dots, in unit space
+const BAND=8; // metres between the floor lines on the walls
+const roofEdges=(()=>{const p=[],q=[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]];
+  for(let k=0;k<4;k++){const a=q[k],b=q[(k+1)%4];p.push(a[0],1,a[1],b[0],1,b[1])}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));return g})();
+const roofDots=new THREE.BufferGeometry();roofDots.setAttribute('position',new THREE.Float32BufferAttribute([-.5,1,-.5,.5,1,-.5,.5,1,.5,-.5,1,.5],3));
+const dotTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');
+  const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.18,'rgba(255,255,255,.9)');
+  r.addColorStop(.4,'rgba(255,255,255,.25)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
+const matRoof=new THREE.LineBasicMaterial({transparent:true});
+const matDot=new THREE.PointsMaterial({map:dotTex,size:4.6,sizeAttenuation:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
+const SHARED=[fillBox,roofEdges,roofDots];
 const NEW={2:'TURBO + SLOW-MO RINGS',3:'MOVING BUILDINGS',4:'POWER FAILURES',5:'MIRROR WORLD',6:'SOMETHING IS CHASING YOU',7:'A CITY ON THE CEILING'};
 function lvlCfg(L){
   const k=L-1;
@@ -291,39 +303,67 @@ function lvlCfg(L){
     rings:L>=2,movers:L>=3?Math.min(0.45,0.2+0.05*(L-3)):0,blackout:L>=4,mirror:L>=5,chaser:L>=6,ceiling:L>=7};
 }
 function buildCity(L){
-  for(const b of bld){scene.remove(b.m);b.m.children.forEach(c=>{if(c.geometry!==fillBox)c.geometry.dispose()})}
+  for(const b of bld){scene.remove(b.m);b.m.children.forEach(c=>{if(!SHARED.includes(c.geometry))c.geometry.dispose()})}
   bld=[];seed=((runSeed+L*7919)%2147483646)+1;
-  const cfg=lvlCfg(L);
+  const cfg=lvlCfg(L),cells=new Map(),list=[];
+  // 1. roll the city (same random sequence as always, so a day's city stays the same)
   for(let i=0;i<N;i++)for(let j=0;j<N;j++){
     if((i-N/2+40)%4===0||j%5===0)continue;
     const X=(i-N/2)*S,Z=(j-N/2)*S;
     if(cfg.ceiling&&rnd()<0.6){
       const w=15+rnd()*15,d=15+rnd()*15,h=10+rnd()*55;
-      const m=new THREE.LineSegments(edges,matLo);m.scale.set(w,-h,d);m.position.set(X,CEIL,Z);
-      const fill=new THREE.Mesh(fillBox,matFill);m.add(fill);
-      scene.add(m);bld.push({m,w,d,h,ceil:true,mat0:matLo,fill});
+      list.push({X,Z,w,d,h,ceil:true});
     }
     if(rnd()<0.12)continue;
     const w=15+rnd()*15,d=15+rnd()*15;
     const r=rnd();let h=r>0.93?90+rnd()*70:r>0.6?40+rnd()*45:12+rnd()*30;
     if(cfg.ceiling)h=Math.min(h,CEIL-80);
-    const m=new THREE.LineSegments(edges,h>80?matHi:matLo);
-    m.scale.set(w,h,d);m.position.set(X,0,Z);
-    const b={m,w,d,h,h0:h,hole:null,inT:false,mov:null,mat0:m.material,fill:null};
-    if(h>60){
-      const g=new THREE.BufferGeometry(),p=[];
-      for(let y=12;y<h;y+=12){const a=w/2,c=d/2;p.push(-a,y,-c,a,y,-c,a,y,-c,a,y,c,a,y,c,-a,y,c,-a,y,c,-a,y,-c)}
-      g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
-      const bands=new THREE.LineSegments(g,matDim);bands.scale.set(1/w,1/h,1/d);m.add(bands);
-    }
+    const b={X,Z,w,d,h,hole:null,mov:null};
     const hw=Math.min(cfg.hw,Math.min(w,d)-5),hh=cfg.hh;
     if(hw>=8&&h>=hh+14&&rnd()<cfg.hp){
       const top=h-hh-4,lowest=Math.max(5,top*(1-cfg.hiFrac));
-      const hy=Math.min(top,lowest+rnd()*(top-lowest));
-      b.hole={hy,hh,hw};
-      const hl=new THREE.LineSegments(holeGeo(w,d,hy,hh,hw),matGold);hl.scale.set(1/w,1/h,1/d);m.add(hl);
+      b.hole={hy:Math.min(top,lowest+rnd()*(top-lowest)),hh,hw};
     }else if(rnd()<cfg.movers){b.mov={ph:rnd()*6.28,sp:0.5+rnd()*0.9}}
+    cells.set(i*N+j,b);list.push(b);
+  }
+  // 2. no blind wall right behind a hole: the building next in line from a tunnel exit either has
+  //    its own hole at about the same height (a chain to thread) or is cut down below the hole's floor,
+  //    so you come out of the tunnel and see its roof pass under you
+  // (moving one hole can break the line from another, so repeat until nothing changes)
+  for(let pass=0,changed=true;changed&&pass<6;pass++){changed=false;
+  for(const [k,b] of cells){
+    if(!b.hole)continue;const i=Math.floor(k/N),j=k%N,H=b.hole;
+    for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const n=cells.get(((i+di+N)%N)*N+((j+dj+N)%N));if(!n)continue;
+      const over=()=>Math.min(H.hy+H.hh,n.hole.hy+n.hole.hh)-Math.max(H.hy,n.hole.hy);
+      if(n.hole){
+        if(over()>=H.hh*0.6)continue;
+        const top=n.h-n.hole.hh-4;
+        // a hole is moved at most once and never after another hole was lined up with it,
+        // otherwise the building is lowered instead (always safe), so this settles quickly
+        changed=true;b.fixed=true;
+        if(top>=5&&!n.fixed){n.fixed=true;n.hole.hy=Math.max(5,Math.min(top,H.hy));if(over()>=H.hh*0.6)continue}
+        n.hole=null;
+      }
+      const cap=Math.max(3,H.hy-3);if(n.h>cap){n.h=cap;changed=true}
+    }
+  }}
+  // 3. build the meshes
+  for(const b of list){
+    const {X,Z,w,d,h}=b;
+    const m=new THREE.LineSegments(edges,b.ceil?matLo:h>80?matHi:matLo);
+    if(b.ceil){m.scale.set(w,-h,d);m.position.set(X,CEIL,Z)}else{m.scale.set(w,h,d);m.position.set(X,0,Z)}
+    Object.assign(b,{m,h0:h,inT:false,mat0:m.material,bands:null});
+    // floor lines on every wall, so even a wall that fills the whole screen shows lines rushing at you
+    {const g=new THREE.BufferGeometry(),p=[],a=w/2,c=d/2,H=b.hole;
+     for(let y=BAND;y<h-2;y+=BAND){if(H&&y>H.hy-1.5&&y<H.hy+H.hh+1.5)continue;
+       p.push(-a,y,-c,a,y,-c,a,y,-c,a,y,c,a,y,c,-a,y,c,-a,y,c,-a,y,-c)}
+     if(p.length){g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+       b.bands=new THREE.LineSegments(g,matDim);b.bands.scale.set(1/w,1/h,1/d);m.add(b.bands)}}
+    if(b.hole){const H=b.hole,hl=new THREE.LineSegments(holeGeo(w,d,H.hy,H.hh,H.hw),matGold);hl.scale.set(1/w,1/h,1/d);m.add(hl)}
     b.fill=new THREE.Mesh(b.hole?fillGeo(w,h,d,b.hole):fillBox,matFill);m.add(b.fill);
+    // the roof: a brighter outline and a glowing dot on each corner
+    m.add(new THREE.LineSegments(roofEdges,matRoof));m.add(new THREE.Points(roofDots,matDot));
     scene.add(m);bld.push(b);
   }
   cgrid.visible=cfg.ceiling;
@@ -1097,6 +1137,8 @@ function tint(k,light){
   matHi.opacity=matLo.opacity=matDim.opacity=light;grid.material.opacity=Math.max(0.25,light);
   tmp.copy(BG_N).lerp(BG_R,k);scene.background.copy(tmp);scene.fog.color.copy(tmp);
   matFill.color.copy(tmp).lerp(matDim.color,0.12);
+  matRoof.color.copy(matHi.color).lerp(WHITE,0.3);matRoof.opacity=light;
+  matDot.color.copy(matHi.color).lerp(WHITE,0.45);matDot.opacity=Math.min(1,light*1.2);
   matWarn.color.copy(matHi.color).lerp(WHITE,0.55+0.25*Math.sin(T*18));matWarn.opacity=Math.max(0.6,light);
   spM.opacity=k*0.8;
 }
@@ -1135,11 +1177,11 @@ function aheadHit(b,fx,fy,fz,len){
 let warnOn=null;
 function setWarn(b){
   if(b===warnOn)return;
-  if(warnOn&&warnOn.m.material===matWarn)warnOn.m.material=warnOn.mat0;
-  warnOn=b;if(b)b.m.material=matWarn;
+  if(warnOn&&warnOn.m.material===matWarn){warnOn.m.material=warnOn.mat0;if(warnOn.bands)warnOn.bands.material=matDim}
+  warnOn=b;if(b){b.m.material=matWarn;if(b.bands)b.bands.material=matWarn}
 }
 // the building you crashed into: red edges and a dark red glow inside, so you see what got you
-function markHit(b){setWarn(null);if(!b)return;b.m.material=matHit;if(b.fill)b.fill.material=matHitFill}
+function markHit(b){setWarn(null);if(!b)return;b.m.material=matHit;if(b.bands)b.bands.material=matHit;if(b.fill)b.fill.material=matHitFill}
 
 let last=performance.now(),shake=0,flashA=0,T=0;
 function frame(t){

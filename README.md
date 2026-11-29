@@ -85,7 +85,10 @@ Brake for tight turns: hold Space/Shift, tap the screen (short burst) or hold a 
 (and points), and the level-6 hunter gains on you.
 
 Buildings have dark opaque walls (`matFill`, holes cut out by `fillGeo()`), so a near building hides the wires
-behind it. The building your current line will hit within `WARN_S` seconds flashes white (`aheadHit()`), and the
+behind it. Every wall has floor lines every `BAND` metres, and every roof has a brighter outline with a glowing dot
+on each corner, so even a wall that fills the screen is visible. `buildCity()` also makes sure there is never a
+blind wall right behind a hole: the next building in line from a tunnel exit gets its own hole at about the same
+height (a chain to thread) or is cut down below the hole's floor. The building your current line will hit within `WARN_S` seconds flashes white (`aheadHit()`), and the
 one you crash into turns red.
 
 From level 6 a crimson hunter flies your exact route `st.chase.d` metres behind (breadcrumbs every 2 m,
