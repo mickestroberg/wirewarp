@@ -94,6 +94,15 @@ one you crash into turns red.
 From level 6 a crimson hunter flies your exact route `st.chase.d` metres behind (breadcrumbs every 2 m,
 `huntStep()`), shown in a rear-view mirror at the top of the screen (`renderRear()`).
 
+## Party mode
+
+Behind the start menu, and in the PARTY MODE event (from level 2, 9 s, score ×2), the city turns into a spectrum
+meter: an `AnalyserNode` on the music bus (`sfx.bands()`, auto-levelled per band) drives the height of every plain
+building, each column of the city is one band, colours run through the rainbow, the floor lines light up like LED
+segments, and the roof dots hang on as falling peak markers. Buildings with a hole stay still; a bar never grows up
+into you from below. Without music (sound not unlocked yet) it dances to a built-in 113 BPM beat.
+Code: `partyStep()` and the city loop in `frame()`.
+
 ## Ideas parked for later
 
 - AI agent league via MCP (headless sim, fixed seeds, replays)
