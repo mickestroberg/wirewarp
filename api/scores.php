@@ -1,9 +1,11 @@
 <?php
 /* WireWarp daily high-score list.
  *
- *   GET  scores.php?day=YYYY-MM-DD   -> {"day":..,"top":[{"i":"ABC","s":12345,"l":3}, ...]}
+ *   GET  scores.php?day=YYYY-MM-DD[&board=day|week|all]
+ *                                    -> {"day":..,"board":..,"top":[{"i":"ABC","s":12345,"l":3,"d":"YYYY-MM-DD"}, ...]}
+ *        week = the ISO week (UTC) that day falls in, all = all time; every Daily run score counts for all three
  *   POST scores.php  JSON {"day","initials","score","level","holes","warps"}
- *                                    -> {"day":..,"top":[...],"rank":N}   (rank 0 = not in top list)
+ *        -> {"day":..,"top":[...],"rank":N,"topW":[...],"rankW":N,"topA":[...],"rankA":N}   (rank 0 = not in that top list)
  *        an optional "ghost" (recorded flight) is kept when the post takes first place
  *   GET  scores.php?ghost=1&day=YYYY-MM-DD -> today's leader's ghost, 404 if none
  *
@@ -49,8 +51,15 @@ function valid_day($day) {
 
 function public_top($list) {
     $top = [];
-    foreach (array_slice($list, 0, TOP) as $e) $top[] = ['i' => $e['i'], 's' => $e['s'], 'l' => $e['l']];
+    foreach (array_slice($list, 0, TOP) as $e) $top[] = ['i' => $e['i'], 's' => $e['s'], 'l' => $e['l'], 'd' => $e['d'] ?? ''];
     return $top;
+}
+
+// day list: scores-2026-11-29.json, week list (ISO week, UTC): scores-week-2026-W48.json, all time: scores-all.json
+function board_file($board, $day) {
+    if ($board === 'week') return 'scores-week-' . gmdate('o-\WW', strtotime($day . ' 00:00:00 UTC')) . '.json';
+    if ($board === 'all') return 'scores-all.json';
+    return "scores-$day.json";
 }
 
 // open + lock a JSON file, hand its decoded content to $fn, write back what $fn returns
@@ -106,9 +115,11 @@ if ($method === 'GET' && isset($_GET['ghost'])) {
 if ($method === 'GET') {
     $day = $_GET['day'] ?? gmdate('Y-m-d');
     if (!is_string($day) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) fail('bad day');
-    $path = "$DIR/scores-$day.json";
+    $board = $_GET['board'] ?? 'day';
+    if (!in_array($board, ['day', 'week', 'all'], true)) fail('bad board');
+    $path = "$DIR/" . board_file($board, $day);
     $list = is_file($path) ? (json_decode((string)file_get_contents($path), true) ?: []) : [];
-    out(['day' => $day, 'top' => public_top($list)]);
+    out(['day' => $day, 'board' => $board, 'top' => public_top($list)]);
 }
 
 if ($method !== 'POST') fail('method not allowed', 405);
@@ -140,16 +151,24 @@ $allowed = with_file("$DIR/rate-$day.json", function ($rate) use ($who) {
 });
 if (!$allowed) fail('too many submissions, try again in a moment', 429);
 
-$result = with_file("$DIR/scores-$day.json", function ($list) use ($ini, $score, $level, $holes, $warps) {
-    $entry = ['i' => $ini, 's' => $score, 'l' => $level, 'h' => $holes, 'w' => $warps, 't' => time()];
-    $list[] = $entry;
-    // highest score first; on a tie the earlier entry keeps the higher place
-    usort($list, function ($a, $b) { return $b['s'] <=> $a['s'] ?: $a['t'] <=> $b['t']; });
-    $list = array_slice($list, 0, KEEP);
-    $rank = 0;
-    foreach ($list as $k => $e) { if ($e === $entry) { $rank = $k + 1; break; } }
-    return [$list, ['top' => public_top($list), 'rank' => $rank <= TOP ? $rank : 0]];
-});
+// add one entry to a list file; returns [public top, rank (0 = not in the top list)]
+function add_entry($path, $entry) {
+    return with_file($path, function ($list) use ($entry) {
+        $list[] = $entry;
+        // highest score first; on a tie the earlier entry keeps the higher place
+        usort($list, function ($a, $b) { return $b['s'] <=> $a['s'] ?: $a['t'] <=> $b['t']; });
+        $list = array_slice($list, 0, KEEP);
+        $rank = 0;
+        foreach ($list as $k => $e) { if ($e === $entry) { $rank = $k + 1; break; } }
+        return [$list, [public_top($list), $rank <= TOP ? $rank : 0]];
+    });
+}
+
+$entry = ['i' => $ini, 's' => $score, 'l' => $level, 'h' => $holes, 'w' => $warps, 't' => time(), 'd' => $day];
+[$top, $rank] = add_entry("$DIR/scores-$day.json", $entry);
+[$topW, $rankW] = add_entry("$DIR/" . board_file('week', $day), $entry);
+[$topA, $rankA] = add_entry("$DIR/" . board_file('all', $day), $entry);
+$result = ['top' => $top, 'rank' => $rank, 'topW' => $topW, 'rankW' => $rankW, 'topA' => $topA, 'rankA' => $rankA];
 
 // the new leader's flight becomes today's ghost (written to a temp file first, then swapped in)
 if ($result['rank'] === 1 && isset($in['ghost'])) {

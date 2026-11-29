@@ -53,7 +53,9 @@ The `api/data/` folder must be writable by PHP (it is created automatically if m
 If the API cannot be reached, the game just hides the list.
 
 In the game: after a Daily run that makes today's top 10, the crash screen asks for 1–3 initials
-(letters/digits, remembered on the device). The start screen shows today's top 3.
+(letters/digits, remembered on the device). Every posted score counts for three lists: **today**, **this week**
+(ISO week, UTC, `scores-week-2026-W48.json`) and **all time** (`scores-all.json`); `?board=week|all` reads them.
+The crash screen and the start screen (top 3) have TODAY / WEEK / ALL TIME tabs.
 **Ghost:** every Daily run records its flight (10 samples/s per level: position, attitude, score). When a run takes
 first place, that recording is posted with the score and saved as `api/data/ghost-DAY.json`. Later Daily runs show
 it as a red wire plane with a translucent hull with the leader's initials and a trail, plus `GHOST ABC · YOU +/-N` in the HUD
@@ -79,6 +81,12 @@ files older than 60 days are deleted. Scores come from the browser, so a determi
 
 Arrows/WASD, mouse (desktop) or drag (touch). Left/right click = rotate the world 90°.
 F = fullscreen, M = sound on/off, Esc/P = pause, C = chase camera / cockpit view (`placeCamera()`).
+Brake for tight turns: hold Space/Shift, tap the screen (short burst) or hold a second finger. Braking costs speed
+(and points), and the level-6 hunter gains on you.
+
+Buildings have dark opaque walls (`matFill`, holes cut out by `fillGeo()`), so a near building hides the wires
+behind it. The building your current line will hit within `WARN_S` seconds flashes white (`aheadHit()`), and the
+one you crash into turns red.
 
 From level 6 a crimson hunter flies your exact route `st.chase.d` metres behind (breadcrumbs every 2 m,
 `huntStep()`), shown in a rear-view mirror at the top of the screen (`renderRear()`).

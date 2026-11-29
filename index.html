@@ -96,7 +96,11 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .hs{margin:0 0 14px}
 .hs h2{font-weight:400;font-size:18px;color:var(--dim);letter-spacing:.18em;margin:0 0 6px}
 .hs ol{list-style:none;padding:0;margin:0;font-size:19px;color:#d8ffe0;text-align:left}
-.hs li{display:grid;grid-template-columns:2em 3.4em 1fr 3.6em;gap:6px;padding:0 8px}
+.hs li{display:grid;grid-template-columns:2em 3.4em 1fr 4.4em;gap:6px;padding:0 8px}
+.tabs{display:flex;gap:6px;justify-content:center;margin:0 0 6px}
+.tabs button{font-size:17px;min-height:30px;padding:0 10px;background:transparent;color:var(--dim);border:1px solid var(--dim);box-shadow:none;letter-spacing:.1em}
+.tabs button.on{color:var(--ink);border-color:var(--ink);box-shadow:0 0 8px var(--glow)}
+.tabs.mini{margin:10px 0 2px}.tabs.mini button{font-size:15px;min-height:26px;padding:0 8px}
 .hs li:nth-child(odd){background:rgba(125,255,154,.05)}
 .hs li b{font-weight:400;text-align:right}.hs li i{font-style:normal;color:var(--dim);text-align:right}
 .hs li.me{color:var(--gold);text-shadow:0 0 8px rgba(255,225,74,.7);animation:blink .4s steps(2) 8}
@@ -146,11 +150,12 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 </ul>
 <div class="row"><button id="go">Daily run</button><button id="free" class="ghost">Free flight</button></div>
 <div class="daily" id="dailyInfo">Same city for everyone today</div>
+<div class="tabs mini" id="ldTabs" hidden><button data-b="day" class="on">TODAY</button><button data-b="week">WEEK</button><button data-b="all">ALL TIME</button></div>
 <div class="leader" id="leader"></div>
 <label class="chk" id="ghostRow" hidden><input type="checkbox" id="ghostPref" checked> <span id="ghostLbl">Race the leader's ghost</span></label>
 <label class="chk"><input type="checkbox" id="camPref" checked> Chase camera (C)</label>
 <label class="chk"><input type="checkbox" id="fsPref" checked> Play fullscreen</label>
-<small>Arrows/WASD, mouse, or drag with your finger · F = fullscreen · C = camera</small>
+<small>Arrows/WASD, mouse, or drag with your finger · Space or tap = brake for sharp turns · F = fullscreen · C = camera</small>
 </div></div>
 
 <div class="panel crash" id="crash" hidden><div class="box">
@@ -162,7 +167,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 <p class="hsNew" id="hsNew">NEW HIGH SCORE!</p>
 <div class="iniRow"><input id="ini" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Your initials, up to 3 letters" placeholder="AAA"><button id="iniOk">OK</button></div>
 </div>
-<h2>TODAY'S TOP 10</h2>
+<div class="tabs" id="hsTabs"><button data-b="day" class="on">TODAY</button><button data-b="week">WEEK</button><button data-b="all">ALL TIME</button></div>
 <ol id="hsList"></ol>
 <small id="hsNote"></small>
 </div>
@@ -253,6 +258,30 @@ function holeGeo(w,d,hy,hh,hw){
   for(const sx of [-a,a])for(const yy of [y0,y1]){p.push(sx,yy,-Z,sx,yy,Z);p.push(-X,yy,sx,X,yy,sx)}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));return g;
 }
+/* Dark, opaque walls inside every wire building: a near building hides the lines of the ones behind it,
+   so its outline reads clearly instead of dissolving into the wires further back. polygonOffset pushes
+   the walls a hair behind their own edges. Buildings with a hole get walls with the hole cut out. */
+const matFill=new THREE.MeshBasicMaterial({color:0x020503,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
+const fillBox=(()=>{const g=new THREE.BoxGeometry(1,1,1);g.translate(0,0.5,0);return g})();
+function fillGeo(w,h,d,H){
+  // unit box (x,z in -0.5..0.5, y in 0..1) with the cross tunnel's openings cut out of the four walls
+  const p=[],y0=H.hy/h,y1=(H.hy+H.hh)/h,ax=H.hw/2/w,az=H.hw/2/d;
+  const quad=(a,b,c,e)=>p.push(...a,...b,...c,...a,...c,...e);
+  // wall in the plane z=s*0.5 (u along x) or x=s*0.5 (u along z), rectangle u0..u1, v0..v1
+  const wall=(axis,s,u0,u1,v0,v1)=>{if(u1-u0<=0||v1-v0<=0)return;
+    const P=(u,v)=>axis==='z'?[u,v,s*0.5]:[s*0.5,v,u];quad(P(u0,v0),P(u1,v0),P(u1,v1),P(u0,v1))};
+  for(const s of [-1,1]){
+    for(const [axis,a] of [['z',ax],['x',az]]){
+      wall(axis,s,-0.5,0.5,0,y0);wall(axis,s,-0.5,0.5,y1,1);
+      wall(axis,s,-0.5,-a,y0,y1);wall(axis,s,a,0.5,y0,y1);
+    }
+  }
+  quad([-0.5,1,-0.5],[0.5,1,-0.5],[0.5,1,0.5],[-0.5,1,0.5]);
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));return g;
+}
+// edges of the building you are about to fly into light up, and the one you hit turns red
+const matWarn=new THREE.LineBasicMaterial({transparent:true}),matHit=new THREE.LineBasicMaterial({color:0xff3b2e});
+const matHitFill=new THREE.MeshBasicMaterial({color:0x3a0806,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
 const NEW={2:'TURBO + SLOW-MO RINGS',3:'MOVING BUILDINGS',4:'POWER FAILURES',5:'MIRROR WORLD',6:'SOMETHING IS CHASING YOU',7:'A CITY ON THE CEILING'};
 function lvlCfg(L){
   const k=L-1;
@@ -262,7 +291,7 @@ function lvlCfg(L){
     rings:L>=2,movers:L>=3?Math.min(0.45,0.2+0.05*(L-3)):0,blackout:L>=4,mirror:L>=5,chaser:L>=6,ceiling:L>=7};
 }
 function buildCity(L){
-  for(const b of bld){scene.remove(b.m);b.m.children.forEach(c=>c.geometry.dispose())}
+  for(const b of bld){scene.remove(b.m);b.m.children.forEach(c=>{if(c.geometry!==fillBox)c.geometry.dispose()})}
   bld=[];seed=((runSeed+L*7919)%2147483646)+1;
   const cfg=lvlCfg(L);
   for(let i=0;i<N;i++)for(let j=0;j<N;j++){
@@ -271,7 +300,8 @@ function buildCity(L){
     if(cfg.ceiling&&rnd()<0.6){
       const w=15+rnd()*15,d=15+rnd()*15,h=10+rnd()*55;
       const m=new THREE.LineSegments(edges,matLo);m.scale.set(w,-h,d);m.position.set(X,CEIL,Z);
-      scene.add(m);bld.push({m,w,d,h,ceil:true});
+      const fill=new THREE.Mesh(fillBox,matFill);m.add(fill);
+      scene.add(m);bld.push({m,w,d,h,ceil:true,mat0:matLo,fill});
     }
     if(rnd()<0.12)continue;
     const w=15+rnd()*15,d=15+rnd()*15;
@@ -279,7 +309,7 @@ function buildCity(L){
     if(cfg.ceiling)h=Math.min(h,CEIL-80);
     const m=new THREE.LineSegments(edges,h>80?matHi:matLo);
     m.scale.set(w,h,d);m.position.set(X,0,Z);
-    const b={m,w,d,h,h0:h,hole:null,inT:false,mov:null};
+    const b={m,w,d,h,h0:h,hole:null,inT:false,mov:null,mat0:m.material,fill:null};
     if(h>60){
       const g=new THREE.BufferGeometry(),p=[];
       for(let y=12;y<h;y+=12){const a=w/2,c=d/2;p.push(-a,y,-c,a,y,-c,a,y,-c,a,y,c,a,y,c,-a,y,c,-a,y,c,-a,y,-c)}
@@ -293,6 +323,7 @@ function buildCity(L){
       b.hole={hy,hh,hw};
       const hl=new THREE.LineSegments(holeGeo(w,d,hy,hh,hw),matGold);hl.scale.set(1/w,1/h,1/d);m.add(hl);
     }else if(rnd()<cfg.movers){b.mov={ph:rnd()*6.28,sp:0.5+rnd()*0.9}}
+    b.fill=new THREE.Mesh(b.hole?fillGeo(w,h,d,b.hole):fillBox,matFill);m.add(b.fill);
     scene.add(m);bld.push(b);
   }
   cgrid.visible=cfg.ceiling;
@@ -581,7 +612,8 @@ const sfx=(()=>{
 const st={mode:'intro',score:0};
 function reset(L){Object.assign(st,{level:L,x:0,y:40,z:0,yaw:0,pitch:0,roll:0,cfg:lvlCfg(L),lt:0,
   flip:0,flipped:false,warnAt:-1,mult:1,portalOn:false,warpT:0,turn:null,boost:-1,tq:0,tilt:0,
-  turboUntil:-1,slowUntil:-1,ev:null,evWarn:-1,chase:null,nextRing:6,carryT:99,lvT:0,recNext:0,camSnap:true});
+  turboUntil:-1,slowUntil:-1,ev:null,evWarn:-1,chase:null,nextRing:6,carryT:99,lvT:0,recNext:0,camSnap:true,
+  brake:0,brakeUntil:-1});
   st.nextTurn=14+gR()*10;st.speed=st.cfg.speed;st.nextFlip=st.cfg.flipEvery+gR()*8;st.nextEv=14+gR()*8;
   $('turn').classList.remove('on');$('warn').classList.remove('on');cv.classList.remove('mirror');
   portal.visible=false;$('pc').classList.remove('on');$('lvl').textContent=L;$('chaseTxt').style.display='none';$('chase').style.opacity=0;
@@ -602,22 +634,36 @@ const typing=e=>!!(e.target&&e.target.tagName==='INPUT'&&e.target.type==='text')
 addEventListener('keydown',e=>{if(typing(e))return;const k=e.key.toLowerCase();keys[k]=1;
   if((e.key===' '||e.key==='Enter')&&(st.mode==='intro'||st.mode==='crash')&&!(e.target&&e.target.tagName==='BUTTON')){e.preventDefault();begin(st.mode==='crash'?daily:true)}
   if(k==='escape'||k==='p'){if(st.mode==='pause'){if(performance.now()-st.pausedAt>400)resume()}else if(st.mode==='crash')toMenu();else pause()}});
-addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=0});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=0;if(e.key===' '&&st.mode==='fly')e.preventDefault()});
+addEventListener('keydown',e=>{if(e.key===' '&&st.mode==='fly'&&!typing(e))e.preventDefault()}); // Space = brake, never a button press
 let drag=null,mouse=false;
 const quarter=d=>{if(st.mode!=='fly')return;st.tq+=d};
 cv.addEventListener('contextmenu',e=>e.preventDefault());
+// touch: the first finger steers by dragging; a quick tap without dragging = brake burst,
+// a second finger held down = brake for as long as it stays
+const fingers=new Set(),TAP_MS=260,TAP_PX=12;
+const touchBrake=()=>fingers.size>=2;
 cv.addEventListener('pointerdown',e=>{
   if(e.pointerType==='mouse'){if(e.button===0)quarter(-1);else if(e.button===2)quarter(1);return}
-  drag={x:e.clientX,y:e.clientY};try{cv.setPointerCapture(e.pointerId)}catch(_){}});
+  fingers.add(e.pointerId);
+  if(!drag){drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now(),moved:false};
+    if(!touchHint){touchHint=true;$('hint').textContent='DRAG TO STEER · TAP = BRAKE'}}
+  try{cv.setPointerCapture(e.pointerId)}catch(_){}});
+let touchHint=false;
 addEventListener('pointermove',e=>{
   if(e.pointerType!=='mouse')return;
-  if(!mouse){mouse=true;$('hint').textContent='MOUSE STEERS · LEFT/RIGHT CLICK = TURN 90°'}
+  if(!mouse){mouse=true;$('hint').textContent='MOUSE STEERS · CLICK = TURN 90° · SPACE = BRAKE'}
   const f=(v,dz)=>{const a=Math.abs(v)<dz?0:(v-Math.sign(v)*dz)/(1-dz);return Math.max(-1,Math.min(1,a))};
   if(st.mode!=='fly')return;
   inp.px=f((e.clientX-innerWidth/2)/(innerWidth*0.3),0.05);inp.py=f((innerHeight/2-e.clientY)/(innerHeight*0.3),0.05)});
 document.addEventListener('pointerleave',()=>{if(mouse){inp.px=0;inp.py=0}});
-cv.addEventListener('pointermove',e=>{if(!drag||e.pointerType==='mouse')return;const k=Math.min(innerWidth,innerHeight)*0.22;inp.px=Math.max(-1,Math.min(1,(e.clientX-drag.x)/k));inp.py=Math.max(-1,Math.min(1,(drag.y-e.clientY)/k))});
-const up=e=>{if(e&&e.pointerType==='mouse')return;drag=null;inp.px=0;inp.py=0};
+cv.addEventListener('pointermove',e=>{if(!drag||e.pointerType==='mouse'||e.pointerId!==drag.id)return;
+  const ddx=e.clientX-drag.x,ddy=drag.y-e.clientY;if(Math.hypot(ddx,ddy)>TAP_PX)drag.moved=true;
+  const k=Math.min(innerWidth,innerHeight)*0.22;inp.px=Math.max(-1,Math.min(1,ddx/k));inp.py=Math.max(-1,Math.min(1,ddy/k))});
+const up=e=>{if(e&&e.pointerType==='mouse')return;fingers.delete(e.pointerId);
+  if(!drag||e.pointerId!==drag.id)return;
+  if(e.type==='pointerup'&&!drag.moved&&performance.now()-drag.t<TAP_MS&&st.mode==='fly')st.brakeUntil=st.lt+0.7;
+  drag=null;inp.px=0;inp.py=0};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 
 /* ---------- fullscreen ---------- */
@@ -662,7 +708,7 @@ function ctlUI(){$('pauseBtn').hidden=!PLAYING.includes(st.mode)}
 function pause(){
   if(!PLAYING.includes(st.mode))return;
   st.pmode=st.mode;st.mode='pause';st.pausedAt=performance.now();keys.arrowleft=keys.arrowright=keys.arrowup=keys.arrowdown=keys.a=keys.d=keys.w=keys.s=0;
-  inp.px=inp.py=0;drag=null;
+  inp.px=inp.py=0;drag=null;fingers.clear();keys[' ']=keys.shift=0;
   $('pauseTxt').textContent=Math.round(st.score).toLocaleString('en-US')+' points · level '+st.level;
   $('pause').hidden=false;$('resume').focus();ctlUI();
 }
@@ -687,8 +733,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 
 let toastT=0;
 function toast(txt,t,sub){const el=$('toast');el.textContent=txt;if(sub){const s=document.createElement('small');s.textContent=sub;el.appendChild(s)}el.classList.add('on');toastT=t||1.1}
-function crash(why){
-  sfx.crash();
+function crash(why,hit){
+  sfx.crash();markHit(hit);
   st.mode='crash';$('warn').classList.remove('on');$('turn').classList.remove('on');st.turn=null;$('pc').classList.remove('on');
   cv.classList.remove('mirror');
   const s=Math.round(st.score);
@@ -758,26 +804,32 @@ $('copy').onclick=async()=>{
 };
 
 /* ---------- shared daily top list (api/scores.php on the same host) ---------- */
-const API='api/scores.php',TOPN=10;
-async function fetchTop(day){
-  try{const r=await fetch(API+'?day='+encodeURIComponent(day),{cache:'no-store'});if(!r.ok)throw 0;
+const API='api/scores.php',TOPN=10,BOARDS=['day','week','all'];
+const BOARD_EMPTY={day:'No scores yet today. Be the first!',week:'No scores yet this week.',all:'No scores yet.'};
+async function fetchTop(day,board){
+  try{const r=await fetch(API+'?day='+encodeURIComponent(day)+(board&&board!=='day'?'&board='+board:''),{cache:'no-store'});if(!r.ok)throw 0;
     const j=await r.json();return Array.isArray(j.top)?j.top:null}catch(e){return null}
 }
-function renderTop(top,meRank){
-  const ol=$('hsList');ol.textContent='';
-  if(!top.length){const li=document.createElement('li');li.className='empty';li.style.display='block';li.textContent='No scores yet today. Be the first!';ol.appendChild(li);return}
+// crash screen: three lists (today / this week / all time), tabs pick which one is shown
+const hsB={tops:{day:[],week:[],all:[]},ranks:{day:0,week:0,all:0},cur:'day'};
+function renderTop(){
+  const b=hsB.cur,top=hsB.tops[b]||[],meRank=hsB.ranks[b],ol=$('hsList');ol.textContent='';
+  document.querySelectorAll('#hsTabs button').forEach(x=>x.classList.toggle('on',x.dataset.b===b));
+  if(!top.length){const li=document.createElement('li');li.className='empty';li.style.display='block';li.textContent=BOARD_EMPTY[b];ol.appendChild(li);return}
   top.forEach((e,k)=>{const li=document.createElement('li');if(k+1===meRank)li.className='me';
     const c=(tag,txt)=>{const el=document.createElement(tag);el.textContent=txt;li.appendChild(el)};
-    c('span',(k+1)+'.');c('span',e.i);c('b',e.s.toLocaleString('en-US'));c('i','L'+e.l);ol.appendChild(li)});
+    c('span',(k+1)+'.');c('span',e.i);c('b',e.s.toLocaleString('en-US'));c('i',b==='day'||!e.d?'L'+e.l:e.d.slice(b==='week'?5:2));ol.appendChild(li)});
 }
+document.querySelectorAll('#hsTabs button').forEach(x=>x.onclick=e=>{e.stopPropagation();hsB.cur=x.dataset.b;renderTop()});
 const savedIni=()=>{try{return localStorage.getItem('ww_ini')||''}catch(e){return ''}};
 let pending=null; // the run waiting for initials
 async function boardAfterCrash(s){
   $('hs').hidden=true;$('hsEntry').hidden=true;$('hsNote').textContent='';pending=null;
   if(!daily)return;
-  const id=run.id,day=run.day,top=await fetchTop(day);
+  const id=run.id,day=run.day,[top,topW,topA]=await Promise.all(BOARDS.map(b=>fetchTop(day,b)));
   if(!top||st.mode!=='crash'||run.id!==id)return; // no server, or the player already moved on
-  $('hs').hidden=false;renderTop(top,0);
+  hsB.tops={day:top,week:topW||[],all:topA||[]};hsB.ranks={day:0,week:0,all:0};hsB.cur='day';
+  $('hs').hidden=false;renderTop();
   if(s>0&&(top.length<TOPN||s>top[top.length-1].s)){
     pending={id,day,score:s,level:st.level,holes:run.holes,warps:run.warps,ghost:rec&&s>(top[0]?top[0].s:0)?{v:1,hz:rec.hz,lv:rec.lv}:null};
     $('hsNew').textContent=(!top.length||s>top[0].s?"TODAY'S RECORD!":'TOP '+TOPN+' TODAY!')+' ENTER YOUR INITIALS';
@@ -799,19 +851,34 @@ async function submitScore(){
     const j=await r.json().catch(()=>({}));
     if(!r.ok||!Array.isArray(j.top))throw new Error(j.error||'Could not save the score');
     if(run.id!==p.id)return;
-    $('hsEntry').hidden=true;renderTop(j.top,j.rank);
-    $('hsNote').textContent=j.rank===1?'You hold today\'s record!':j.rank?'You are #'+j.rank+' today':'Someone just beat you to it!';
+    hsB.tops={day:j.top,week:j.topW||hsB.tops.week,all:j.topA||hsB.tops.all};
+    hsB.ranks={day:j.rank|0,week:j.rankW|0,all:j.rankA|0};
+    // show the proudest list: all time beats this week beats today
+    hsB.cur=hsB.ranks.all?'all':hsB.ranks.week?'week':'day';
+    $('hsEntry').hidden=true;renderTop();
+    const parts=[];if(j.rank)parts.push('#'+j.rank+' today');if(j.rankW)parts.push('#'+j.rankW+' this week');if(j.rankA)parts.push('#'+j.rankA+' all time');
+    $('hsNote').textContent=j.rankA===1?'ALL-TIME RECORD!':j.rank===1?'You hold today\'s record!'+(parts.length>1?' · '+parts.slice(1).join(' · '):''):parts.length?'You are '+parts.join(' · '):'Someone just beat you to it!';
     sfx.bonus();leaderUI();$('again').focus();
   }catch(e){
     if(run.id!==p.id)return;pending=p;$('ini').disabled=false;$('iniOk').disabled=false;
     $('hsNote').textContent=(e&&e.message?e.message:'Could not save the score')+'. Try again.';
   }
 }
+// start screen: top 3 of the chosen list (tabs), remembered on the device
+const LD_NAME={day:"Today's top",week:"This week",all:"All time"};
+const ld={tops:null,cur:(()=>{try{const v=localStorage.getItem('ww_board');return BOARDS.includes(v)?v:'day'}catch(e){return 'day'}})()};
+function ldRender(){
+  const el=$('leader'),tabs=$('ldTabs');
+  if(!ld.tops){el.textContent='';tabs.hidden=true;return}
+  tabs.hidden=false;tabs.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.b===ld.cur));
+  const top=ld.tops[ld.cur]||[];
+  el.textContent=top.length?LD_NAME[ld.cur]+': '+top.slice(0,3).map((e,k)=>(k+1)+'. '+e.i+' '+e.s.toLocaleString('en-US')).join(' · '):BOARD_EMPTY[ld.cur];
+}
+document.querySelectorAll('#ldTabs button').forEach(x=>x.onclick=e=>{e.stopPropagation();ld.cur=x.dataset.b;try{localStorage.setItem('ww_board',ld.cur)}catch(_){}ldRender();x.blur()});
 async function leaderUI(){
-  const top=await fetchTop(today()),el=$('leader');
-  if(!top||!top.length){el.textContent='';return}
-  el.textContent="Today's top: "+top.slice(0,3).map((e,k)=>(k+1)+'. '+e.i+' '+e.s.toLocaleString('en-US')).join(' · ');
-  loadGhost();
+  const [top,topW,topA]=await Promise.all(BOARDS.map(b=>fetchTop(today(),b)));
+  ld.tops=top?{day:top,week:topW||[],all:topA||[]}:null;ldRender();
+  if(top&&top.length)loadGhost();
 }
 
 /* ---------- ghost: today's leader's flight, recorded and replayed as a glowing wire plane ----------
@@ -1023,12 +1090,14 @@ function fitFov(){const a=innerWidth/innerHeight,maxH=112*Math.PI/180,v=2*Math.a
 function resize(){R.setSize(innerWidth,innerHeight,false);R.getDrawingBufferSize(glowRes);cam.aspect=innerWidth/innerHeight;fitFov();if(st.mode==='fly'||st.mode==='intro'||st.mode==='crash')cam.fov=baseFov;cam.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
 
-const tmp=new THREE.Color();
+const tmp=new THREE.Color(),WHITE=new THREE.Color(0xffffff);
 function tint(k,light){
   matHi.color.copy(C.hi).lerp(C.hiR,k);matLo.color.copy(C.lo).lerp(C.loR,k);matDim.color.copy(C.dim).lerp(C.dimR,k);
   grid.material.color.copy(C.dim).lerp(C.dimR,k);
   matHi.opacity=matLo.opacity=matDim.opacity=light;grid.material.opacity=Math.max(0.25,light);
   tmp.copy(BG_N).lerp(BG_R,k);scene.background.copy(tmp);scene.fog.color.copy(tmp);
+  matFill.color.copy(tmp).lerp(matDim.color,0.12);
+  matWarn.color.copy(matHi.color).lerp(WHITE,0.55+0.25*Math.sin(T*18));matWarn.opacity=Math.max(0.6,light);
   spM.opacity=k*0.8;
 }
 // streaks: bright head, tail fading to nothing (a white gradient along each line); far ones dimmer
@@ -1043,6 +1112,34 @@ function streakStep(dt,sp,lenK,bendW,tun){
 const CA_=0.9,CARRY=s=>s<12?200*s*s*Math.exp(-s/CA_):0,
   CARRY_D=s=>200*(2*CA_**3-CA_*Math.exp(-s/CA_)*(s*s+2*CA_*s+2*CA_*CA_)); // integral of CARRY from 0 to s
 const ss=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+
+/* ---------- what is in front of you ---------- */
+const WARN_S=0.75; // seconds of straight flight that are checked for a building in the way
+// distance along the unit direction f to where the line from the player enters building b (its
+// collision box), or -1 if it misses within len or enters cleanly through the hole
+function aheadHit(b,fx,fy,fz,len){
+  const p=b.m.position,m=1.5,lo=b.ceil?CEIL-b.h-1:-1,hi=b.ceil?CEIL+1:b.h+1;
+  const o=[st.x,st.y,st.z],f=[fx,fy,fz],mn=[p.x-b.w/2-m,lo,p.z-b.d/2-m],mx=[p.x+b.w/2+m,hi,p.z+b.d/2+m];
+  let t0=0,t1=len,ax=-1;
+  for(let k=0;k<3;k++){
+    if(Math.abs(f[k])<1e-6){if(o[k]<mn[k]||o[k]>mx[k])return -1;continue}
+    let a=(mn[k]-o[k])/f[k],c=(mx[k]-o[k])/f[k];if(a>c){const s=a;a=c;c=s}
+    if(a>t0){t0=a;ax=k}if(c<t1)t1=c;if(t0>t1)return -1;
+  }
+  if(ax<0)return -1; // already inside the box (only happens in a hole tunnel)
+  const H=b.hole;
+  if(H&&ax!==1){const ey=o[1]+f[1]*t0,lat=ax===0?Math.abs(o[2]+f[2]*t0-p.z):Math.abs(o[0]+f[0]*t0-p.x);
+    if(ey>H.hy+1&&ey<H.hy+H.hh-1&&lat<H.hw/2-1)return -1}
+  return t0;
+}
+let warnOn=null;
+function setWarn(b){
+  if(b===warnOn)return;
+  if(warnOn&&warnOn.m.material===matWarn)warnOn.m.material=warnOn.mat0;
+  warnOn=b;if(b)b.m.material=matWarn;
+}
+// the building you crashed into: red edges and a dark red glow inside, so you see what got you
+function markHit(b){setWarn(null);if(!b)return;b.m.material=matHit;if(b.fill)b.fill.material=matHitFill}
 
 let last=performance.now(),shake=0,flashA=0,T=0;
 function frame(t){
@@ -1108,6 +1205,10 @@ function frame(t){
       ix=Math.max(-1,Math.min(1,ix));iy=Math.max(-1,Math.min(1,iy));
       if(st.ev&&st.ev.type==='mirror')ix=-ix;
       st.speed=Math.min(cfg.maxSpeed,st.speed+dt*0.9);
+      // brake: tap the screen (short burst), hold a second finger, or hold Space/Shift
+      const bOn=keys[' ']||keys.shift||touchBrake()||st.lt<st.brakeUntil;
+      st.brake+=((bOn?1:0)-st.brake)*Math.min(1,dt*(bOn?7:3));
+      const fov=baseFov*(1-0.07*st.brake);if(Math.abs(cam.fov-fov)>0.01){cam.fov=fov;cam.updateProjectionMatrix()}
       // world flip
       if(st.warnAt<0&&lt>st.nextFlip-2){st.warnAt=lt;const w=$('warn');w.textContent='WORLD FLIPPING';w.classList.add('on');sfx.warn()}
       if(lt>st.nextFlip){
@@ -1152,7 +1253,7 @@ function frame(t){
       // chaser
       if(cfg.chaser&&!st.chase&&lt>6){st.chase={d:150};toast('SOMETHING IS BEHIND YOU',1.6)}
       if(st.chase){
-        st.chase.d-=dt*(3.5+0.6*(st.level-6))-(st.turboUntil>lt?dt*14:0);
+        st.chase.d-=dt*(3.5+0.6*(st.level-6)+7*st.brake)-(st.turboUntil>lt?dt*14:0); // braking lets it catch up
         if(st.chase.d<2){crash('CAUGHT');}
         const ct=$('chaseTxt');ct.style.display='block';ct.textContent='CHASER '+Math.max(0,Math.round(st.chase.d))+' m';
         $('chase').style.opacity=Math.max(0,Math.min(1,(70-st.chase.d)/60))*(0.7+0.3*Math.sin(T*8));
@@ -1162,10 +1263,12 @@ function frame(t){
     st.tilt+=(st.tq*Math.PI/2-st.tilt)*Math.min(1,dt*5);
     const th=st.flip+st.tilt,c=Math.cos(th),sn=Math.sin(th);
     const wt=ix*c-iy*sn,wc=ix*sn+iy*c;
-    st.yaw-=wt*1.15*dt;
-    st.pitch+=((wc*0.55)-st.pitch)*Math.min(1,dt*3);
-    st.roll+=((-wt*0.45)-st.roll)*Math.min(1,dt*4);
-    const sf=st.turboUntil>st.lt?1.55:st.slowUntil>st.lt?0.6:1;
+    // braking slows you down and lets you turn much tighter
+    const bk=st.mode==='fly'?st.brake:0;
+    st.yaw-=wt*1.15*(1+1.1*bk)*dt;
+    st.pitch+=((wc*(0.55+0.3*bk))-st.pitch)*Math.min(1,dt*(3+3*bk));
+    st.roll+=((-wt*(0.45+0.35*bk))-st.roll)*Math.min(1,dt*4);
+    const sf=(st.turboUntil>st.lt?1.55:st.slowUntil>st.lt?0.6:1)*(1-0.55*bk);
     if(st.mode==='fly'&&st.carryT<12)st.carryT+=dt;
     const cp=Math.cos(st.pitch),v=(st.speed+CARRY(st.carryT))*sf*dt;
     st.x+=-Math.sin(st.yaw)*cp*v;st.z+=-Math.cos(st.yaw)*cp*v;st.y+=Math.sin(st.pitch)*v;
@@ -1183,7 +1286,10 @@ function frame(t){
   if(GH_MODES.includes(st.mode)){st.lvT+=dt;recStep()}
   ghostStep();
   // city: wrap, move, collide
-  let near=0;
+  let near=0,warnB=null,warnT=1e9;
+  // the straight line you will fly in the next WARN_S seconds; a building it runs into lights up
+  const cpF=Math.cos(st.pitch),fX=-Math.sin(st.yaw)*cpF,fY=Math.sin(st.pitch),fZ=-Math.cos(st.yaw)*cpF;
+  const look=(st.speed+CARRY(st.carryT))*(1-0.55*st.brake)*WARN_S;
   if(st.mode!=='warp')for(const b of bld){if(st.mode==='exit'||st.mode==='dive')b.inT=false;
     const p=b.m.position;
     if(p.x-st.x>HALF){p.x-=SIZE;b.inT=false}else if(p.x-st.x<-HALF){p.x+=SIZE;b.inT=false}
@@ -1193,17 +1299,19 @@ function frame(t){
     const dx=Math.abs(p.x-st.x),dz=Math.abs(p.z-st.z);
     const inside=dx<b.w/2+1.5&&dz<b.d/2+1.5;
     {const gx=Math.max(0,dx-b.w/2),gz=Math.max(0,dz-b.d/2),gap=Math.hypot(gx,gz);const vy=b.ceil?st.y>CEIL-b.h-8:st.y<b.h+8;if(vy&&gap<14)near=Math.max(near,1-gap/14)}
-    if(b.ceil){if(inside&&st.y>CEIL-b.h-1){shake=1;crash();break}continue}
+    if(!b.inT&&dx<b.w/2+look&&dz<b.d/2+look){const t=aheadHit(b,fX,fY,fZ,look);if(t>=0&&t<warnT){warnT=t;warnB=b}}
+    if(b.ceil){if(inside&&st.y>CEIL-b.h-1){shake=1;crash('CRASH',b);break}continue}
     if(inside&&st.y<b.h+1){
       const H=b.hole;
       const inHole=H&&st.y>H.hy+1&&st.y<H.hy+H.hh-1&&(dx<H.hw/2-1||dz<H.hw/2-1);
-      if(inHole)b.inT=true;else{shake=1;crash();break}
+      if(inHole)b.inT=true;else{shake=1;crash('CRASH',b);break}
     }else if(b.inT&&!inside){
       b.inT=false;run.holes++;sfx.hole();const bonus=Math.round(500*st.mult);st.score+=bonus;
       if(st.chase){st.chase.d=Math.min(170,st.chase.d+55);toast('+'+bonus.toLocaleString('en-US'),1.1,'CHASER PUSHED BACK')}
       else toast('+'+bonus.toLocaleString('en-US'));
     }
   }
+  if(st.mode==='fly'||st.mode==='exit')setWarn(warnB);
   if(st.mode==='fly'&&st.y<2){st.y=2;shake=1;crash()}
   if(st.mode==='fly'&&st.cfg.ceiling&&st.y>CEIL-1){shake=1;crash()}
   // speed rings
@@ -1254,7 +1362,7 @@ function frame(t){
    if(st.mode==='dive')m='dive';else if(st.mode==='warp')m='warp';else if(st.mode==='exit')m='exit';else if(st.mode==='crash')m='crash';
    else if(st.mode==='fly'){m=st.flipped?'flip':(st.ev&&st.ev.type==='black')?'black':st.turboUntil>st.lt?'turbo':st.slowUntil>st.lt?'slow':'fly'}
    sfx.music(m)}
-  {const sf=st.turboUntil>st.lt?1.55:st.slowUntil>st.lt?0.6:1;sfx.update(st.speed*sf,st.y,near,st.mode==='fly'||st.mode==='exit',dt)}
+  {const sf=(st.turboUntil>st.lt?1.55:st.slowUntil>st.lt?0.6:1)*(st.mode==='fly'?1-0.55*st.brake:1);sfx.update(st.speed*sf,st.y,near,st.mode==='fly'||st.mode==='exit',dt)}
   huntStep();
   ghostPin();
   R.render(scene,cam);
