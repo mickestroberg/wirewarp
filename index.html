@@ -48,7 +48,8 @@ body.cam3 .cross{display:none}
 .warn{position:fixed;left:0;right:0;top:15%;text-align:center;pointer-events:none;font-size:40px;color:var(--hot);text-shadow:0 0 14px rgba(255,90,74,.9);display:none}
 .warn.on{display:block;animation:blink .25s steps(2) infinite}
 @keyframes blink{50%{opacity:.15}}
-.panel{position:fixed;inset:0;display:grid;place-items:center;padding:20px;overflow:auto}
+.panel{position:fixed;inset:0;display:flex;padding:20px;overflow:auto}
+.panel>.box{margin:auto} /* centred, but never clipped at the top when taller than the screen */
 .panel[hidden]{display:none}
 .box{border:1px solid var(--dim);background:rgba(2,8,4,.84);padding:24px 26px;max-width:480px;width:100%;text-align:center;box-shadow:0 0 24px rgba(125,255,154,.15),inset 0 0 18px rgba(125,255,154,.08)}
 h1{font-weight:400;font-size:52px;line-height:1.05;margin:0 0 10px;text-shadow:0 0 10px var(--glow)}
@@ -86,6 +87,23 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .ctl button[hidden]{display:none}
 .chk{display:flex;gap:10px;align-items:center;justify-content:center;margin-top:12px;font-size:18px;color:#d8ffe0;cursor:pointer}
 .chk input{width:20px;height:20px;accent-color:var(--ink)}
+.chk[hidden]{display:none}
+.opts{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 18px;margin-top:12px}
+.opts .chk{margin-top:0;font-size:17px;gap:7px;min-height:32px}.opts .chk input{width:18px;height:18px}
+.demoBtn{display:block;margin:12px auto 0;font-size:19px;min-height:36px;padding:2px 16px;background:transparent;color:var(--gold);border:1px solid rgba(255,225,74,.55);box-shadow:0 0 10px rgba(255,225,74,.25);letter-spacing:.12em}
+.demoBtn:hover{box-shadow:0 0 16px rgba(255,225,74,.6)}
+/* how-to-play demo: one short caption at a time, low on the screen */
+.demoCap{position:fixed;left:0;right:0;bottom:17%;text-align:center;pointer-events:none;padding:0 16px;opacity:0;transform:translateY(12px);transition:opacity .35s,transform .45s}
+.demoCap.on{opacity:1;transform:none}
+.demoCap b{display:block;font-weight:400;font-size:36px;color:#fff;letter-spacing:.06em;text-shadow:0 0 12px var(--glow),0 0 2px #fff}
+.demoCap small{display:block;font-size:22px;color:var(--gold);letter-spacing:.08em;text-shadow:0 0 8px rgba(255,225,74,.7);margin-top:2px}
+.demoSkip{position:fixed;left:0;right:0;bottom:max(12px,env(safe-area-inset-bottom));text-align:center;pointer-events:none;font-size:16px;color:var(--dim);letter-spacing:.2em;animation:blink 1.6s steps(2) infinite}
+.demoSkip[hidden]{display:none}
+body.demo .bl,body.demo .ctl #pauseBtn{display:none}
+@media(max-height:520px){.box{padding:12px 18px}.logo{max-width:300px}.tag{margin:0 0 8px;font-size:15px}.demoBtn{margin-top:8px}.daily{margin-top:6px}
+  .opts{margin-top:6px}.demoCap{bottom:12%}.demoCap b{font-size:28px}.demoCap small{font-size:18px}}
+@media(max-height:430px){.panel{padding:8px}.box{padding:10px 16px}.logo{max-width:230px}.tag{display:none}#start .row button{font-size:21px;min-height:42px}
+  .demoBtn{min-height:32px;font-size:17px}.tabs.mini{margin:6px 0 0}.leader{font-size:16px}}
 .crash h1{color:var(--hot);text-shadow:0 0 12px rgba(255,90,74,.8)}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 16px}
 .stats div{border:1px solid var(--dim);padding:6px 4px}
@@ -140,23 +158,19 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 <div class="panel" id="start"><div class="box">
 <svg class="logo" id="logo" viewBox="-3 -5 110 23" aria-label="WireWarp"></svg>
 <div class="tag">A VECTOR FLIGHT THROUGH THE NIGHT</div>
-<ul>
-<li>Fly <em>low</em> and <em>turn</em> to boost your multiplier</li>
-<li>Fly through <em>yellow holes</em> for a bonus</li>
-<li>Sometimes <em>the world flips</em>. Keep up for double points</li>
-<li>Find the <em class="w">wormhole</em> to warp to the next level</li>
-<li>When the phone appears: <em>rotate it</em> (mobile) or <em>click</em> left/right to turn 90° (desktop)</li>
-<li>Every level adds something new. How far can you go?</li>
-</ul>
 <div class="row"><button id="go">Daily run</button><button id="free" class="ghost">Free flight</button></div>
+<button id="demoBtn" class="demoBtn">▶ HOW TO PLAY</button>
 <div class="daily" id="dailyInfo">Same city for everyone today</div>
 <div class="tabs mini" id="ldTabs" hidden><button data-b="day" class="on">TODAY</button><button data-b="week">WEEK</button><button data-b="all">ALL TIME</button></div>
 <div class="leader" id="leader"></div>
-<label class="chk" id="ghostRow" hidden><input type="checkbox" id="ghostPref" checked> <span id="ghostLbl">Race the leader's ghost</span></label>
-<label class="chk"><input type="checkbox" id="camPref" checked> Chase camera (C)</label>
-<label class="chk"><input type="checkbox" id="fsPref" checked> Play fullscreen</label>
-<small>Arrows/WASD, mouse, or drag with your finger · Space or tap = brake for sharp turns · F = fullscreen · C = camera</small>
+<div class="opts">
+<label class="chk" id="ghostRow" hidden><input type="checkbox" id="ghostPref" checked> <span id="ghostLbl">Ghost</span></label>
+<label class="chk"><input type="checkbox" id="camPref" checked> Chase camera</label>
+<label class="chk"><input type="checkbox" id="fsPref" checked> Fullscreen</label>
+</div>
 </div></div>
+<div class="demoCap" id="demoCap"><b></b><small></small></div>
+<div class="demoSkip" id="demoSkip" hidden>HOW TO PLAY · <span id="demoSkipTxt">TAP TO SKIP</span></div>
 
 <div class="panel crash" id="crash" hidden><div class="box">
 <h1 id="crashH">CRASH</h1>
@@ -415,13 +429,14 @@ const PORTAL_SPIN=8;
 const ringGeo=(()=>{const p=[];for(let a=0;a<=40;a++){const t=a/40*Math.PI*2;p.push(new THREE.Vector3(Math.cos(t)*6,Math.sin(t)*6,0))}return new THREE.BufferGeometry().setFromPoints(p)})();
 const ringMat={turbo:new THREE.LineBasicMaterial({color:0xff4a3a}),slow:new THREE.LineBasicMaterial({color:0x4aa8ff})};
 let srings=[];
-function spawnRing(){
-  const type=gR()<0.6?'turbo':'slow';
-  const ahead=110+gR()*120,side=(gR()-.5)*120;
-  const fx=st.x-Math.sin(st.yaw)*ahead+Math.cos(st.yaw)*side,fz=st.z-Math.cos(st.yaw)*ahead-Math.sin(st.yaw)*side;
+function spawnRing(at){ // at = {type,x,y,z} places a given ring (the demo), otherwise a random one ahead
+  const type=at?at.type:gR()<0.6?'turbo':'slow';
   const g=new THREE.Group();
   for(let k=0;k<3;k++){const l=new THREE.Line(ringGeo,ringMat[type]);l.scale.setScalar(1-k*0.18);l.position.z=-k*1.2;g.add(l)}
-  g.position.set(Math.round(fx/160)*160,14+gR()*26,Math.round(fz/200)*200);
+  if(at)g.position.set(at.x,at.y,at.z);else{
+    const ahead=110+gR()*120,side=(gR()-.5)*120;
+    const fx=st.x-Math.sin(st.yaw)*ahead+Math.cos(st.yaw)*side,fz=st.z-Math.cos(st.yaw)*ahead-Math.sin(st.yaw)*side;
+    g.position.set(Math.round(fx/160)*160,14+gR()*26,Math.round(fz/200)*200)}
   scene.add(g);srings.push({g,type});
 }
 function clearRings(){for(const r of srings)scene.remove(r.g);srings=[]}
@@ -767,6 +782,7 @@ addEventListener('keydown',e=>{if(!typing(e)&&e.key.toLowerCase()==='m')sndPress
 /* ---------- run flow ---------- */
 let run={holes:0,warps:0,maxL:1};
 function begin(isDaily){
+  if(st.demo||performance.now()<menuGuard)return; // the tap that skipped the demo must not also start a run
   sfx.init();sfx.dive();
   if($('fsPref').checked)goFS();
   daily=isDaily;runSeed=daily?hashStr('ww'+today())%100000+11:Math.floor(Math.random()*1e6)+11;
@@ -780,8 +796,9 @@ $('go').onclick=()=>begin(true);$('free').onclick=()=>begin(false);$('again').on
 
 /* ---------- pause + back to the start menu ---------- */
 const PLAYING=['dive','fly','warp','exit'];
-function ctlUI(){$('pauseBtn').hidden=!PLAYING.includes(st.mode)}
+function ctlUI(){$('pauseBtn').hidden=!PLAYING.includes(st.mode)||!!st.demo}
 function pause(){
+  if(st.demo){endDemo();return}
   if(!PLAYING.includes(st.mode))return;
   st.pmode=st.mode;st.mode='pause';st.pausedAt=performance.now();keys.arrowleft=keys.arrowright=keys.arrowup=keys.arrowdown=keys.a=keys.d=keys.w=keys.s=0;
   inp.px=inp.py=0;drag=null;fingers.clear();keys[' ']=keys.shift=0;
@@ -806,6 +823,120 @@ $('resume').onclick=resume;$('quit').onclick=toMenu;$('crashMenu').onclick=toMen
 document.addEventListener('fullscreenchange',()=>{if(!isFS()&&st.mode==='fly')pause()});
 document.addEventListener('webkitfullscreenchange',()=>{if(!isFS()&&st.mode==='fly')pause()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+
+/* ---------- how to play: an autopiloted demo instead of a page of text ----------
+   A short "trailer" of scenes, each a hard cut to a spot in the city with one caption. The real game
+   runs underneath (st.demo set): demoPilot() replaces the controls and crashes are switched off.
+   Streets run along x = 0, ±160, ... and z = 0, ±200, ..., so the autopilot keeps to them.
+   Started from HOW TO PLAY, or by itself after ATTRACT_S seconds of nothing happening on the start screen.
+   Any tap or key ends it. */
+const DEMO_SEED=4242,ATTRACT_S=40;
+let menuGuard=0,idleT=0;
+['pointerdown','keydown','pointermove','wheel','touchstart'].forEach(ev=>addEventListener(ev,()=>{idleT=0},true));
+function capShow(t,sub){const el=$('demoCap');el.classList.remove('on');
+  setTimeout(()=>{el.querySelector('b').textContent=t;el.querySelector('small').textContent=sub||'';if(st.demo)el.classList.add('on')},t?120:0)}
+// a hard cut: a fresh level L with nothing random happening, flying from (x,z) along -z
+function demoCut(L,o){
+  reset(L);Object.assign(st.cfg,{portalAt:1e9,rings:false,chaser:false});
+  st.nextFlip=st.nextEv=st.nextTurn=st.nextRing=1e9;
+  Object.assign(st,{mode:'fly',carryT:99,speed:o.speed||50,x:o.x||0,z:o.z||0,y:o.y||30,yaw:o.yaw||0,pitch:0,roll:0,camSnap:true});
+  cam.fov=baseFov;cam.updateProjectionMatrix();flashA=Math.max(flashA,0.45);$('flash').style.opacity=flashA;
+  $('toast').classList.remove('on');toastT=0;st.demo.pilot={line:{x:st.x,z:st.z,yaw:st.yaw},alt:st.y};
+}
+// steering for the demo: follow a line (with an optional weave) or head for a point
+function demoPilot(){
+  const d=st.demo,p=d.pilot||{};let yawDes=st.yaw,alt=p.alt==null?st.y:p.alt;
+  if(p.target){const q=p.target();yawDes=Math.atan2(-(q[0]-st.x),-(q[2]-st.z));alt=q[1]}
+  else if(p.line){const L=p.line,rx=Math.cos(L.yaw),rz=-Math.sin(L.yaw);
+    let e=(st.x-L.x)*rx+(st.z-L.z)*rz;if(p.weave)e-=p.weave[0]*Math.sin(d.t*p.weave[1]);
+    yawDes=L.yaw+Math.max(-0.7,Math.min(0.7,e*0.05))}
+  let dy=st.yaw-yawDes;dy=Math.atan2(Math.sin(dy),Math.cos(dy));
+  const wt=Math.max(-1,Math.min(1,dy*2.5)),wc=Math.max(-1,Math.min(1,(alt-st.y)*0.045/0.55));
+  // the game turns the stick with the world (flip, 90° turns) and mirrors it: undo that here
+  const th=st.flip+st.tilt,c=Math.cos(th),s=Math.sin(th);
+  let ix=wt*c+wc*s;const iy=-wt*s+wc*c;if(st.ev&&st.ev.type==='mirror')ix=-ix;
+  return [ix,iy];
+}
+const ON_PHONE=coarse;
+const SCENES=[
+  {cap:'STEER',sub:ON_PHONE?'DRAG ANYWHERE ON THE SCREEN':'ARROW KEYS, WASD OR THE MOUSE',dur:4.5,
+   setup(){demoCut(1,{x:0,z:120,y:32,speed:45});st.demo.pilot.weave=[9,1.3]}},
+  {cap:'FLY LOW AND TURN',sub:'THE MULTIPLIER CLIMBS',dur:5,
+   setup(){demoCut(1,{x:160,z:100,y:24,speed:48});Object.assign(st.demo.pilot,{alt:6,weave:[8,1.9]})}},
+  {cap:'FLY THROUGH THE YELLOW HOLES',sub:'BONUS POINTS!',dur:7,
+   setup(){ // a hole whose tunnel opens onto a street, approached head on
+     demoCut(1,{});const b=bld.find(b=>b.hole&&!b.ceil&&!b.mov&&(((b.Z+40)%200)+200)%200===0&&Math.abs(b.X)<300);
+     if(!b)return false;const H=b.hole;st.demo.hole=b;
+     Object.assign(st,{x:b.X,z:b.Z+46,y:H.hy+H.hh/2,speed:26});st.demo.pilot={line:{x:b.X,z:0,yaw:0},alt:H.hy+H.hh/2}},
+   done(t){const b=st.demo.hole;return st.z<b.Z-b.d/2-18}},
+  {cap:'BRAKE FOR SHARP TURNS',sub:ON_PHONE?'TAP THE SCREEN':'HOLD SPACE',dur:4.5,
+   setup(){demoCut(1,{x:0,z:80,y:28,speed:55})},
+   step(){const d=st.demo;if(!d.turned&&st.z<14){d.turned=1;st.brakeUntil=st.lt+1.1;d.pilot.line={x:0,z:0,yaw:-Math.PI/2}}}},
+  {cap:'THE WORLD FLIPS',sub:'KEEP FLYING FOR DOUBLE POINTS',dur:5.5,
+   setup(){demoCut(1,{x:-160,z:150,y:35,speed:45});st.nextFlip=st.lt+2}},
+  {cap:ON_PHONE?'WHEN THE PHONE APPEARS':'WHEN THE WORLD TURNS',sub:ON_PHONE?'ROTATE YOUR PHONE FOR A BIG BONUS':'CLICK LEFT OR RIGHT TO TURN IT BACK',dur:4.8,
+   setup(){demoCut(1,{x:0,z:100,y:32,speed:42})},
+   step(dt,t){const d=st.demo;
+     if(t>0.6&&!d.a){d.a=1;if(!ON_PHONE)st.tq+=1;st.turn={t0:st.lt,phone:ON_PHONE};
+       $('turnTxt').textContent=ON_PHONE?'ROTATE YOUR PHONE':'CLICK TO TURN IT BACK';$('turnT').textContent=ON_PHONE?'':'LEFT ↺ · RIGHT ↻';
+       $('turn').classList.toggle('desk',!ON_PHONE);$('turn').classList.add('on')}
+     if(t>2.8&&!d.b){d.b=1;if(!ON_PHONE)st.tq-=1;st.turn=null;$('turn').classList.remove('on');
+       st.score+=1500;st.boost=st.lt+15;toast('+1,500 NICE TURN! ×1.5',1.6);sfx.bonus()}}},
+  {cap:'FIND THE WORMHOLE',sub:'IT TAKES YOU TO THE NEXT LEVEL',dur:22,
+   setup(){demoCut(1,{x:0,z:60,y:30,speed:55});spawnPortal();
+     st.demo.pilot={target:()=>[portal.position.x,portal.position.y,portal.position.z]}},
+   step(dt){const d=st.demo;if(st.mode==='warp'&&!d.w){d.w=1;capShow('EVERY LEVEL ADDS SOMETHING NEW','')}
+     if(d.w&&st.mode==='fly')d.after=(d.after||0)+dt},
+   done(){return st.demo.after>1.4}},
+  {cap:'RED RINGS: TURBO · BLUE: SLOW-MO',sub:'BOTH MULTIPLY YOUR POINTS',dur:5.5,
+   setup(){demoCut(2,{x:0,z:100,y:30,speed:50});spawnRing({type:'turbo',x:0,y:30,z:-20});spawnRing({type:'slow',x:0,y:30,z:-190})}},
+  {cap:'PARTY MODE!',sub:'THE CITY DANCES TO THE MUSIC',dur:7.5,
+   setup(){demoCut(2,{x:160,z:100,y:30,speed:45});st.demo.pilot.weave=[6,1.2];st.forceEv='party';st.nextEv=st.lt+1.6}},
+  {cap:'LEVEL 3: MOVING BUILDINGS',sub:'',dur:4.5,
+   setup(){demoCut(3,{x:0,z:100,y:22,speed:50})}},
+  {cap:'LEVEL 4: POWER FAILURES',sub:'FLY FROM MEMORY',dur:6,
+   setup(){demoCut(4,{x:-160,z:100,y:28,speed:50});st.forceEv='black';st.nextEv=st.lt+1.6}},
+  {cap:'LEVEL 5: MIRROR WORLD',sub:'LEFT IS RIGHT',dur:5.5,
+   setup(){demoCut(5,{x:160,z:100,y:28,speed:50});st.demo.pilot.weave=[7,1.4];st.forceEv='mirror';st.nextEv=st.lt+1.6}},
+  {cap:'LEVEL 6: SOMETHING IS CHASING YOU',sub:'CHECK THE MIRROR · HOLES PUSH IT BACK',dur:6,
+   setup(){demoCut(6,{x:0,z:100,y:26,speed:52});st.chase={d:42};toast('SOMETHING IS BEHIND YOU',1.6)}},
+  {cap:'LEVEL 7: A CITY ON THE CEILING',sub:'AND IT ONLY GETS WILDER',dur:5,
+   setup(){demoCut(7,{x:-160,z:100,y:45,speed:52});st.demo.pilot.weave=[6,1.1]}},
+  {cap:'HOW FAR CAN YOU GO?',sub:'DAILY RUN: THE SAME CITY FOR EVERYONE TODAY',dur:4.5,
+   setup(){demoCut(2,{x:0,z:100,y:70,speed:45});st.demo.pilot.alt=95;st.forceEv='party';st.nextEv=st.lt+0.2}},
+];
+function demoNext(){
+  const d=st.demo;if(!d)return;
+  for(;;){d.i++;Object.assign(d,{t:0,pilot:null,turned:0,a:0,b:0,w:0,after:0,hole:null});
+    const sc=SCENES[d.i];if(!sc){endDemo();return}
+    if(sc.setup()===false)continue;capShow(sc.cap,sc.sub);return}
+}
+function demoStep(dt){
+  const d=st.demo,sc=SCENES[d.i];d.t+=dt;if(!sc)return;
+  if(sc.step)sc.step(dt,d.t);
+  if(st.demo&&(sc.done?sc.done(d.t)||d.t>sc.dur:d.t>sc.dur))demoNext();
+}
+function startDemo(auto){
+  if(st.demo||st.mode!=='intro'||performance.now()<menuGuard)return;
+  if(!auto)sfx.init();
+  daily=false;runSeed=DEMO_SEED;gR=mulberry(runSeed);st.score=0;st.mult=1;
+  run={holes:0,warps:0,maxL:1,day:today(),id:(run.id||0)+1};rec=null;ghostRun=null;pending=null;
+  st.demo={i:-1,t:0,auto:!!auto};document.body.classList.add('demo');
+  $('start').hidden=true;$('demoSkip').hidden=false;$('demoSkipTxt').textContent=ON_PHONE?'TAP TO SKIP':'CLICK OR PRESS A KEY TO SKIP';
+  if(document.activeElement)document.activeElement.blur();
+  demoNext();ctlUI();
+}
+function endDemo(){
+  if(!st.demo)return;st.demo=null;idleT=0;menuGuard=performance.now()+500;
+  document.body.classList.remove('demo');$('demoSkip').hidden=true;$('demoCap').classList.remove('on');$('turn').classList.remove('on');
+  toMenu();
+}
+$('demoBtn').onclick=e=>{e.stopPropagation();startDemo(false)};
+// any tap or key ends the demo (the sound button keeps working)
+const demoSkip=e=>{if(!st.demo)return;if(e.target&&e.target.closest&&e.target.closest('#snd'))return;
+  if(e.type==='keydown'&&['Shift','Control','Alt','Meta'].includes(e.key))return;
+  e.preventDefault();e.stopPropagation();endDemo()};
+addEventListener('pointerdown',demoSkip,true);addEventListener('keydown',demoSkip,true);
 
 let toastT=0;
 function toast(txt,t,sub){const el=$('toast');el.textContent=txt;if(sub){const s=document.createElement('small');s.textContent=sub;el.appendChild(s)}el.classList.add('on');toastT=t||1.1}
@@ -1046,7 +1177,7 @@ async function loadGhost(){
 }
 function ghostUI(){
   $('ghostRow').hidden=!ghostData;
-  if(ghostData)$('ghostLbl').textContent="Race the ghost of today's leader "+ghostData.i+' ('+ghostData.s.toLocaleString('en-US')+')';
+  if(ghostData)$('ghostLbl').textContent='Race '+ghostData.i+"'s ghost";
 }
 try{$('ghostPref').checked=localStorage.getItem('ww_ghost')!=='0'}catch(e){}
 $('ghostPref').onchange=()=>{try{localStorage.setItem('ww_ghost',$('ghostPref').checked?'1':'0')}catch(e){}};
@@ -1227,6 +1358,8 @@ function frame(t){
     R.render(scene,cam);requestAnimationFrame(frame);return;
   }
   T+=dt;
+  if(st.demo)demoStep(dt);
+  else if(st.mode==='intro'&&!$('start').hidden&&!document.hidden){idleT+=dt;if(idleT>ATTRACT_S)startDemo(true)}
   let ix=0,iy=0,light=1;
   if(st.mode==='dive'){
     // opening: drop from the stars through a wormhole ring and pull up over the city.
@@ -1278,13 +1411,14 @@ function frame(t){
     const lt=st.lt,cfg=st.cfg;
     if(st.mode==='fly'){
       st.lt+=dt;
+      if(st.demo){const a=demoPilot();ix=a[0];iy=a[1]}else{
       ix=(keys.arrowright||keys.d?1:0)-(keys.arrowleft||keys.a?1:0)+inp.px;
-      iy=(keys.arrowup||keys.w?1:0)-(keys.arrowdown||keys.s?1:0)+inp.py;
+      iy=(keys.arrowup||keys.w?1:0)-(keys.arrowdown||keys.s?1:0)+inp.py}
       ix=Math.max(-1,Math.min(1,ix));iy=Math.max(-1,Math.min(1,iy));
       if(st.ev&&st.ev.type==='mirror')ix=-ix;
       st.speed=Math.min(cfg.maxSpeed,st.speed+dt*0.9);
       // brake: tap the screen (short burst), hold a second finger, or hold Space/Shift
-      const bOn=keys[' ']||keys.shift||touchBrake()||st.lt<st.brakeUntil;
+      const bOn=st.lt<st.brakeUntil||(!st.demo&&(keys[' ']||keys.shift||touchBrake()));
       st.brake+=((bOn?1:0)-st.brake)*Math.min(1,dt*(bOn?7:3));
       const fov=baseFov*(1-0.07*st.brake);if(Math.abs(cam.fov-fov)>0.01){cam.fov=fov;cam.updateProjectionMatrix()}
       // world flip
@@ -1304,7 +1438,7 @@ function frame(t){
         else{st.tq+=gR()<.5?-1:1;st.turn={t0:lt,phone:false};$('turnTxt').textContent='CLICK TO TURN IT BACK'}
         $('turn').classList.toggle('desk',!coarse);$('turn').classList.add('on');
       }
-      if(st.turn){
+      if(st.turn&&!st.demo){
         const left=5-(lt-st.turn.t0);
         $('turnT').textContent=(st.turn.phone?'':'LEFT ↺ · RIGHT ↻ · ')+Math.ceil(left)+' s';
         const ok=st.turn.phone?isLand()!==st.turn.from:((st.tq%4)+4)%4===0;
@@ -1317,7 +1451,7 @@ function frame(t){
       const evTypes=[cfg.party&&'party',cfg.blackout&&'black',cfg.mirror&&'mirror'].filter(Boolean);
       if(evTypes.length&&!st.ev&&!st.turn){
         if(st.evWarn<0&&lt>st.nextEv-1.6){
-          st.evWarn=lt;st.evNext=evTypes[Math.floor(gR()*evTypes.length)];
+          st.evWarn=lt;st.evNext=st.forceEv||evTypes[Math.floor(gR()*evTypes.length)];st.forceEv=null;
           const w=$('warn');w.textContent=st.evNext==='black'?'POWER FAILURE':st.evNext==='party'?'PARTY TIME!':'MIRROR WORLD';w.classList.add('on');sfx.warn();
         }
         if(st.evWarn>=0&&lt>st.nextEv){
@@ -1332,7 +1466,7 @@ function frame(t){
       if(cfg.chaser&&!st.chase&&lt>6){st.chase={d:150};toast('SOMETHING IS BEHIND YOU',1.6)}
       if(st.chase){
         st.chase.d-=dt*(3.5+0.6*(st.level-6)+7*st.brake)-(st.turboUntil>lt?dt*14:0); // braking lets it catch up
-        if(st.chase.d<2){crash('CAUGHT');}
+        if(st.demo)st.chase.d=Math.max(st.chase.d,12);else if(st.chase.d<2){crash('CAUGHT');}
         const ct=$('chaseTxt');ct.style.display='block';ct.textContent='CHASER '+Math.max(0,Math.round(st.chase.d))+' m';
         $('chase').style.opacity=Math.max(0,Math.min(1,(70-st.chase.d)/60))*(0.7+0.3*Math.sin(T*8));
       }
@@ -1392,11 +1526,11 @@ function frame(t){
     const inside=dx<b.w/2+1.5&&dz<b.d/2+1.5;
     {const gx=Math.max(0,dx-b.w/2),gz=Math.max(0,dz-b.d/2),gap=Math.hypot(gx,gz);const vy=b.ceil?st.y>CEIL-b.h-8:st.y<b.h+8;if(vy&&gap<14)near=Math.max(near,1-gap/14)}
     if(!b.inT&&dx<b.w/2+look&&dz<b.d/2+look){const t=aheadHit(b,fX,fY,fZ,look);if(t>=0&&t<warnT){warnT=t;warnB=b}}
-    if(b.ceil){if(inside&&st.y>CEIL-b.h-1){shake=1;crash('CRASH',b);break}continue}
+    if(b.ceil){if(inside&&st.y>CEIL-b.h-1&&!st.demo){shake=1;crash('CRASH',b);break}continue}
     if(inside&&st.y<b.h+1){
       const H=b.hole;
       const inHole=H&&st.y>H.hy+1&&st.y<H.hy+H.hh-1&&(dx<H.hw/2-1||dz<H.hw/2-1);
-      if(inHole)b.inT=true;else{shake=1;crash('CRASH',b);break}
+      if(inHole)b.inT=true;else if(!st.demo){shake=1;crash('CRASH',b);break}
     }else if(b.inT&&!inside){
       b.inT=false;run.holes++;sfx.hole();const bonus=Math.round(500*st.mult);st.score+=bonus;
       if(st.chase){st.chase.d=Math.min(170,st.chase.d+55);toast('+'+bonus.toLocaleString('en-US'),1.1,'CHASER PUSHED BACK')}
@@ -1404,8 +1538,8 @@ function frame(t){
     }
   }
   if(st.mode==='fly'||st.mode==='exit')setWarn(warnB);
-  if(st.mode==='fly'&&st.y<2){st.y=2;shake=1;crash()}
-  if(st.mode==='fly'&&st.cfg.ceiling&&st.y>CEIL-1){shake=1;crash()}
+  if(st.mode==='fly'&&st.y<2){st.y=2;if(!st.demo){shake=1;crash()}}
+  if(st.mode==='fly'&&st.cfg.ceiling&&st.y>CEIL-1){if(st.demo)st.y=CEIL-1;else{shake=1;crash()}}
   // speed rings
   for(let i=srings.length-1;i>=0;i--){
     const r=srings[i],g=r.g,px=g.position.x-st.x,pz=g.position.z-st.z,py=g.position.y-st.y;

@@ -103,7 +103,15 @@ segments, and the roof dots hang on as falling peak markers. Buildings with a ho
 into you from below. Without music (sound not unlocked yet) it dances to a built-in 113 BPM beat.
 Code: `partyStep()` and the city loop in `frame()`.
 
+## How to play (demo)
+
+The start screen has no page of rules. **▶ HOW TO PLAY** runs a ~90 s autopiloted demo instead: short scenes, each a
+hard cut with one caption (steer, fly low, holes, brake, flip, 90° turn, wormhole and warp, then one scene per level's
+new thing). It also starts by itself after 40 s with nothing happening on the start screen (attract mode); any tap or
+key ends it. The real game runs underneath with `st.demo` set: `demoPilot()` replaces the controls (it follows the
+streets at x = 0, ±160… and z = 0, ±200…), crashes are off, and events are forced with `st.forceEv`. The scenes are
+the `SCENES` list in `index.html`.
+
 ## Ideas parked for later
 
 - AI agent league via MCP (headless sim, fixed seeds, replays)
-- Attract mode / screensaver with autopilot
